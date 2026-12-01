@@ -128,7 +128,7 @@ export const jobs = pgTable('jobs', {
   terraformTypes: jsonb('terraform_types').$type<string[]>(),
   /** Backup: oggetti scelti, archivio cifrato su disco, dimensione e conteggi per tipo */
   backup: jsonb('backup').$type<BackupInfo>(),
-  /** Rilascio (tag) a cui appartiene: scelto nella simulazione, ereditato da esecuzione e ripristino */
+  /** Rilascio (tag) a cui appartiene: scelto all'esecuzione (APPLY); un ripristino eredita quello dell'esecuzione annullata */
   releaseTagId: uuid('release_tag_id'),
 }, (t) => [
   // Garanzia a livello di database: un plan può generare al massimo un porting
@@ -153,7 +153,7 @@ export const releaseTags = pgTable(
     promotedFromTagId: uuid('promoted_from_tag_id'),
     createdBy: text('created_by').notNull(),
     createdAt: timestamp('created_at').notNull().defaultNow(),
-    /** Tag chiuso: non si associa a nuove simulazioni, il contenuto resta fisso (si può riaprire) */
+    /** Tag chiuso: non si associa a nuove esecuzioni, il contenuto resta fisso (si può riaprire) */
     closedAt: timestamp('closed_at'),
     closedBy: text('closed_by'),
   },

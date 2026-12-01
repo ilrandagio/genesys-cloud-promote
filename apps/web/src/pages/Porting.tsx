@@ -35,7 +35,6 @@ import {
   type PortItem,
 } from '../api/client';
 import JobView from '../components/JobView';
-import ReleaseTagPicker from '../components/ReleaseTagPicker';
 import DiffModal from '../components/DiffModal';
 import TargetSettingsEditor, { missingSettings, proposeSettings, settingsValid } from '../components/TargetSettingsEditor';
 import { compareText, filterBy, flowTypeLabel, sortBy, TargetStatusTag, typeLabel } from '../components/StatusTag';
@@ -159,9 +158,7 @@ export default function PortingPage({ mode = 'porting' }: { mode?: 'porting' | '
   const genericTypes = dr ? drGeneric : [];
   const [drResolved, setDrResolved] = useState<{ objects: GcObject[]; loading: ObjectType[] }>({ objects: [], loading: [] });
   const [submitting, setSubmitting] = useState(false);
-  /** Rilascio (tag) dell'ambiente target a cui associare la simulazione */
-  const [releaseTagId, setReleaseTagId] = useSessionState<string | undefined>(ns + 'releaseTagId', undefined);
-  /** Promozione di un rilascio da un altro ambiente: nome proposto e tag di origine */
+  /** Promozione di un rilascio da un altro ambiente: nome e origine proposti per il tag all'esecuzione */
   const [promote, setPromote] = useSessionState<{ tagName: string; fromTagId: string } | undefined>(ns + 'promote', undefined);
   const location = useLocation();
 
@@ -176,7 +173,6 @@ export default function PortingPage({ mode = 'porting' }: { mode?: 'porting' | '
     setTargetId(undefined);
     setSelected(new Map(p.objects.map((o) => [`${o.type}:${o.id}`, o])));
     setOnlySelected(true);
-    setReleaseTagId(undefined);
     setPromote({ tagName: p.tagName, fromTagId: p.fromTagId });
     setTrees(undefined);
     setActions(new Map());
@@ -465,7 +461,7 @@ export default function PortingPage({ mode = 'porting' }: { mode?: 'porting' | '
     try {
       const job = await api<{ id: string }>('/api/jobs', {
         method: 'POST',
-        body: { sourceEnvId: sourceId, targetEnvId: targetId, items, edges, terraformTypes: genericTypes, releaseTagId },
+        body: { sourceEnvId: sourceId, targetEnvId: targetId, items, edges, terraformTypes: genericTypes },
       });
       setPlan({ jobId: job.id, fingerprint });
       setPlanOpen(true);
@@ -770,13 +766,6 @@ export default function PortingPage({ mode = 'porting' }: { mode?: 'porting' | '
                 value={typeFilter}
                 onChange={setTypeFilter}
                 options={treeTypes.map(([t, n]) => ({ value: t, label: `${t} (${n})` }))}
-              />
-              <ReleaseTagPicker
-                targetEnvId={targetId}
-                value={releaseTagId}
-                onChange={setReleaseTagId}
-                suggestedName={promote?.tagName}
-                promotedFromTagId={promote?.fromTagId}
               />
               <Tooltip
                 title={settingsMissing.length ? `Scegliere sul target: ${settingsMissing.join('; ')}` : undefined}

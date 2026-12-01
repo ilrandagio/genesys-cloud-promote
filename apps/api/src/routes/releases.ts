@@ -112,7 +112,7 @@ export async function releaseRoutes(app: FastifyInstance) {
     return { name: m ? `${m[1]}${Number(m[2]) + 1}${m[3]}` : `${last.name}.1` };
   });
 
-  /** Chiude (o riapre) un tag: chiuso non si associa a nuove simulazioni */
+  /** Chiude (o riapre) un tag: chiuso non si associa a nuove esecuzioni */
   app.post('/api/releases/:id/close', async (req) => {
     const tag = await loadTag((req.params as { id: string }).id);
     const { closed } = z.object({ closed: z.boolean() }).parse(req.body);

@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, appUrl, type JobDetail, type PortItem } from '../api/client';
 import { JobStatusTag, PlanStateTag, filterBy, sortBy, TargetStatusTag, typeLabel } from './StatusTag';
+import ReleaseTagPicker from './ReleaseTagPicker';
+import { useSessionState } from '../hooks/useSessionState';
 
 const ACTION_LABEL = { port: 'Porta', reuse: 'Usa target', skip: 'Salta' } as const;
 
@@ -40,6 +42,10 @@ export default function JobView({
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  /** Rilascio (tag) in cui registrare l'esecuzione, scelto qui prima di eseguire */
+  const [releaseTagId, setReleaseTagId] = useState<string>();
+  /** Promozione in corso dalla pagina Rilasci: nome proposto per il nuovo tag */
+  const [promote] = useSessionState<{ tagName: string; fromTagId: string } | undefined>('promote', undefined);
   const job = useQuery({
     queryKey: ['job', id],
     queryFn: () => api<JobDetail>(`/api/jobs/${id}`),
@@ -52,10 +58,10 @@ export default function JobView({
   const p = j.plan;
   const summary = j.planSummary;
 
-  const call = async (path: string, done: (res: any) => void) => {
+  const call = async (path: string, done: (res: any) => void, body?: unknown) => {
     setBusy(true);
     try {
-      done(await api(path, { method: 'POST' }));
+      done(await api(path, { method: 'POST', ...(body ? { body } : {}) }));
     } catch (e) {
       message.error((e as Error).message);
     } finally {
@@ -99,11 +105,14 @@ export default function JobView({
             Prima di scrivere viene verificato che {j.targetName} non sia cambiato dopo la simulazione: in quel caso non viene
             applicato nulla. Il plan si può eseguire una sola volta.
           </span>
+          {!j.rollbackOfJobId && (
+            <span>{releaseTagId ? 'La versione degli oggetti scritti verrà registrata nel rilascio scelto.' : 'Nessun rilascio (tag) scelto.'}</span>
+          )}
         </Space>
       ),
       okText: 'Esegui il plan',
       okButtonProps: { danger: true },
-      onOk: () => call(`/api/jobs/${j.id}/apply`, (res) => onApplied?.(res.id)),
+      onOk: () => call(`/api/jobs/${j.id}/apply`, (res) => onApplied?.(res.id), releaseTagId ? { releaseTagId } : undefined),
     });
 
   const discard = () =>
@@ -189,6 +198,15 @@ export default function JobView({
         <Button icon={<CheckOutlined />} loading={busy} onClick={approve}>
           Approva
         </Button>
+      )}
+      {onApplied && p.canApply && !j.rollbackOfJobId && (
+        <ReleaseTagPicker
+          targetEnvId={j.targetEnvId}
+          value={releaseTagId}
+          onChange={setReleaseTagId}
+          suggestedName={promote?.tagName}
+          promotedFromTagId={promote?.fromTagId}
+        />
       )}
       {onApplied && (
         <Tooltip title={!p.canApply ? p.reasons.join(' · ') : undefined}>

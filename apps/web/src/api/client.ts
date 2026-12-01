@@ -243,6 +243,8 @@ export interface JobSummary {
   /** Rilascio (tag) del job */
   releaseTagId?: string | null;
   releaseTagName?: string | null;
+  sourceEnvId: string;
+  targetEnvId: string;
   status: JobStatus;
   createdBy: string;
   createdAt: string;

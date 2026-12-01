@@ -72,7 +72,7 @@ export default function ReleasesPage() {
         Un rilascio (tag) appartiene a un ambiente target e raccoglie più esecuzioni dello stesso pacchetto, per esempio
         prima le Queues e poi gli Scripts. Per ogni oggetto vale l'ultima versione portata nel tag; un'esecuzione
         interrotta conta solo per gli oggetti scritti davvero, un ripristino toglie dal tag le versioni annullate. Il tag
-        si sceglie nella simulazione; chiuso, non si usa più e il suo contenuto resta fisso.
+        si sceglie quando si esegue un plan (accanto a "Esegui il plan"); chiuso, non si usa più e il suo contenuto resta fisso.
       </Typography.Paragraph>
       <Table<ReleaseTag>
         rowKey="id"

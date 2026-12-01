@@ -159,7 +159,7 @@ export default function ReleaseDetailPage() {
                 Riapri
               </Button>
             ) : (
-              <Popconfirm title="Chiudere il rilascio? Non si potrà più associare a nuove simulazioni (si può riaprire)." onConfirm={() => setClosed(true)}>
+              <Popconfirm title="Chiudere il rilascio? Non si potrà più associare a nuove esecuzioni (si può riaprire)." onConfirm={() => setClosed(true)}>
                 <Button icon={<LockOutlined />}>Chiudi</Button>
               </Popconfirm>
             )}

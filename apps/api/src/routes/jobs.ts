@@ -60,6 +60,8 @@ const publicFields = {
   createdBy: j.createdBy,
   createdAt: j.createdAt,
   finishedAt: j.finishedAt,
+  sourceEnvId: j.sourceEnvId,
+  targetEnvId: j.targetEnvId,
   sourceName: src.name,
   targetName: tgt.name,
   targetRequireApproval: tgt.requireApproval,
@@ -250,6 +252,13 @@ export async function jobRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const user = sessionUser(req);
     if (!user.canApply) throw new HttpError(403, 'Non hai il permesso di eseguire i plan');
+    /** Rilascio (tag) scelto al momento dell'esecuzione: le versioni degli oggetti scritti vanno in quel tag */
+    const { releaseTagId } = z.object({ releaseTagId: z.string().uuid().optional() }).parse(req.body ?? {});
+    const tag = releaseTagId
+      ? (await db.select().from(schema.releaseTags).where(eq(schema.releaseTags.id, releaseTagId)))[0]
+      : undefined;
+    if (releaseTagId && !tag) throw new HttpError(400, 'Rilascio (tag) non trovato');
+    if (tag?.closedAt) throw new HttpError(400, `Il rilascio "${tag.name}" è chiuso: riaprirlo o usare un altro tag`);
 
     const applyId = randomUUID();
     const created = await db.transaction(async (tx) => {
@@ -274,6 +283,7 @@ export async function jobRoutes(app: FastifyInstance) {
       const env = target[0];
       if (!env?.allowAsTarget) throw new HttpError(409, `${env?.name ?? 'Il target'} non è abilitato come target`);
       if (env.requireApproval && !plan.approvedBy) throw new HttpError(409, `${env.name} richiede l'approvazione del plan`);
+      if (tag && tag.targetEnvId !== plan.targetEnvId) throw new HttpError(400, `Il rilascio "${tag.name}" appartiene a un altro ambiente`);
 
       await tx.insert(j).values({
         id: applyId,
@@ -282,7 +292,8 @@ export async function jobRoutes(app: FastifyInstance) {
         targetEnvId: plan.targetEnvId,
         items: plan.items,
         planJobId: plan.id,
-        releaseTagId: plan.releaseTagId,
+        // Ripristino: sempre il tag dell'esecuzione annullata; altrimenti quello scelto ora (o della simulazione)
+        releaseTagId: plan.rollbackOfJobId ? plan.releaseTagId : (tag?.id ?? plan.releaseTagId),
         createdBy: user.sub,
         log:
           `[porting] Esecuzione richiesta da ${user.sub} del plan ${plan.id} ` +

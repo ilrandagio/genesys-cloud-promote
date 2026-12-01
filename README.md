@@ -48,7 +48,7 @@ con analisi delle dipendenze e confronto con il target prima di scrivere.
    salvato cifrato sul server (`BACKUP_DIR`, volume `backups` con Docker) e si scarica dalla pagina del backup; si
    conservano gli ultimi `BACKUP_KEEP` (predefinito 30). Nessuna simulazione né approvazione: non scrive sulle org.
 7. **Rilasci (tag)** (tab dedicato): un tag di un ambiente target raccoglie più esecuzioni dello stesso pacchetto
-   (es. prima le Queues, poi gli Scripts); si sceglie o si crea nella simulazione (facoltativo, nome proposto
+   (es. prima le Queues, poi gli Scripts); si sceglie o si crea quando si esegue il plan, accanto a *Esegui il plan* (facoltativo, nome proposto
    incrementando l'ultimo). Dopo ogni esecuzione si salva la versione di ogni oggetto scritto, letta dal target: per
    ogni oggetto vale l'ultima portata, un'esecuzione interrotta conta solo per gli oggetti scritti, un ripristino toglie
    dal tag le versioni annullate. Il tag si confronta con il sistema live o con un altro tag (anche di un altro

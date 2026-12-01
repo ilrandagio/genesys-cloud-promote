@@ -272,7 +272,7 @@ Un'esecuzione fallita lascia il plan consumato: si rifà la simulazione, che rip
 
 ### Rilasci (tag)
 
-**Tag per ambiente.** Un rilascio (tag) appartiene a un ambiente target (`release_tags`, nome unico per ambiente) e raccoglie più esecuzioni dello stesso pacchetto: per esempio prima le Queues, poi gli Scripts. Il tag è facoltativo: si sceglie (o si crea) nella simulazione accanto a *Simula*, l'esecuzione lo eredita dal plan e un ripristino dall'esecuzione che annulla. Il nome proposto incrementa l'ultimo numero del tag più recente dell'ambiente (`R2026.12.2` → `R2026.12.3`; senza tag `R<anno>.<mese>.1`). Un tag **chiuso** non si associa a nuove simulazioni e il suo contenuto resta fisso; si può riaprire. Eliminabile solo se nessun job lo usa.
+**Tag per ambiente.** Un rilascio (tag) appartiene a un ambiente target (`release_tags`, nome unico per ambiente) e raccoglie più esecuzioni dello stesso pacchetto: per esempio prima le Queues, poi gli Scripts. Il tag è facoltativo e si sceglie (o si crea) al momento dell'esecuzione, accanto a *Esegui il plan*: la simulazione non lo richiede, perché il rilascio è ciò che viene scritto. Un ripristino eredita sempre il tag dell'esecuzione che annulla. Il nome proposto incrementa l'ultimo numero del tag più recente dell'ambiente (`R2026.12.2` → `R2026.12.3`; senza tag `R<anno>.<mese>.1`). Un tag **chiuso** non si associa a nuove esecuzioni e il suo contenuto resta fisso; si può riaprire. Eliminabile solo se nessun job lo usa.
 
 **Versioni degli oggetti.** Dopo ogni esecuzione di un plan con tag, il worker salva per ogni risorsa effettivamente scritta (`release_objects`) lo stato letto dal target, normalizzato come nel confronto dell'analisi: per i Flows la configurazione dell'ultima versione (`latestconfiguration`) e la versione pubblicata, per gli Scripts il contenuto esportato, per gli altri tipi del catalogo il dettaglio dell'API; per i tipi generici e gli oggetti unici dell'org gli attributi dello state Terraform. Un oggetto non leggibile viene salvato con l'errore; la cattura non interrompe mai l'esecuzione. Le regole del contenuto del tag:
 - per ogni oggetto vale l'**ultima versione portata** nel tag;
@@ -281,7 +281,7 @@ Un'esecuzione fallita lascia il plan consumato: si rifà la simulazione, che rip
 
 **Confronti.** Dal dettaglio del tag (tab *Rilasci*): con il **sistema live** del suo ambiente (ogni oggetto riletto dal target: uguale, diverso con i campi, non più presente) o con un **altro tag**, dello stesso ambiente (abbinamento per ID) o di un altro (per tipo, nome e tipo di flow, perché gli ID cambiano tra org). Il confronto riga per riga va dall'altro termine al tag: `+` nel tag, `-` solo nell'altro (sul live, una modifica fatta dopo il rilascio). Per Flows e Scripts si vede anche la versione pubblicata.
 
-**Promozione.** *Promuovi in un altro ambiente* apre il porting con sorgente = ambiente del tag e selezionati gli oggetti del tag (tipi del catalogo); il nuovo tag proposto ha lo stesso nome (modificabile) e ricorda il tag di origine. La promozione non richiede un tag: un porting normale resta possibile con o senza tag.
+**Promozione.** *Promuovi in un altro ambiente* apre il porting con sorgente = ambiente del tag e selezionati gli oggetti del tag (tipi del catalogo); all'esecuzione il nuovo tag proposto ha lo stesso nome (modificabile) e ricorda il tag di origine. La promozione non richiede un tag: un porting normale resta possibile con o senza tag.
 
 ### Modello dati e sicurezza dei dati
 

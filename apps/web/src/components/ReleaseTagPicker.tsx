@@ -14,8 +14,8 @@ interface Props {
 }
 
 /**
- * Rilascio (tag) della simulazione: un tag aperto dell'ambiente target, oppure uno nuovo (nome proposto
- * incrementando l'ultimo). Facoltativo: senza tag la simulazione non appartiene a nessun rilascio.
+ * Rilascio (tag) dell'esecuzione: un tag aperto dell'ambiente target, oppure uno nuovo (nome proposto
+ * incrementando l'ultimo). Facoltativo: senza tag l'esecuzione non appartiene a nessun rilascio.
  */
 export default function ReleaseTagPicker({ targetEnvId, value, onChange, suggestedName, promotedFromTagId }: Props) {
   const { message } = App.useApp();
@@ -67,7 +67,7 @@ export default function ReleaseTagPicker({ targetEnvId, value, onChange, suggest
 
   return (
     <Space size={4}>
-      <Tooltip title="Rilascio (tag) a cui appartiene la simulazione: dopo l'esecuzione la versione di ogni oggetto portato viene salvata nel tag">
+      <Tooltip title="Rilascio (tag) dell'esecuzione: dopo la scrittura la versione di ogni oggetto portato viene salvata nel tag">
         <Select
           allowClear
           style={{ width: 220 }}

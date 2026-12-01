@@ -763,9 +763,9 @@ async function runApply(job: JobRow, workDir: string, log: JobLog, setJob: SetJo
     await resolveReplacedIds(dir, snapshot);
     await setJob({ appliedResources: applied, rollbackEncrypted: sealSnapshot(snapshot) });
     // Rilascio con tag: versione di ogni oggetto scritto, letta dal target (anche con esito parziale)
-    if (plan.releaseTagId) {
+    if (job.releaseTagId) {
       await captureRelease({
-        tagId: plan.releaseTagId,
+        tagId: job.releaseTagId,
         applyJobId: job.id,
         undoneJobId: plan.rollbackOfJobId ?? undefined,
         dir,

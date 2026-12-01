@@ -103,7 +103,7 @@ Una modifica dei ruoli in Genesys vale dal login successivo. Lo stato di ogni pl
 
 ### Ambienti
 
-Ogni org Genesys è registrata una sola volta, con il suo OAuth client *Client Credentials*: tutte le letture e scritture sulle org passano da questi client, non dall'utente collegato.
+Ogni org Genesys è registrata una sola volta, con il suo OAuth client *Client Credentials*: le letture sulle org (analisi, simulazione, backup, controlli) passano da questi client; le scritture anche, salvo per gli ambienti con l'esecuzione con login personale, dove scrive l'utenza di chi esegue.
 
 - **Nome**: è lo short name dell'org (`thirdPartyOrgName`, unico in Genesys Cloud), letto da `/api/v2/organizations/me` quando le credenziali vengono verificate. Non si digita, e la stessa org non può essere registrata due volte.
 - **Verifica**: a ogni salvataggio l'app fa login con le credenziali; se fallisce, l'ambiente non viene salvato.
@@ -111,6 +111,9 @@ Ogni org Genesys è registrata una sola volta, con il suo OAuth client *Client C
 - **Solo sorgente**: un ambiente con *Utilizzabile come target* spento non può mai ricevere modifiche.
 - **Protetto**: *Richiede approvazione* rende obbligatoria l'approvazione a 4 occhi per ogni plan verso quell'ambiente.
 - **Regioni**: il dominio (es. `mypurecloud.de`) determina gli indirizzi di API e login e la regione passata al provider Terraform.
+- **Esecuzione con login personale**: vedi sotto.
+
+**Esecuzione con login personale.** Con l'opzione *Esecuzione con login personale* dell'ambiente (attiva di default), esecuzioni e ripristini verso quell'ambiente scrivono con l'utenza di chi esegue, non con il client dell'ambiente, che può quindi avere solo permessi di lettura (ruolo `cx-as-code-readonly`). Al clic su *Esegui il plan* l'app manda al login Genesys dell'org target (regione dell'ambiente, `target` = ID dell'org per entrare direttamente tramite Authorized Organizations) con il client di esecuzione: client di login dell'ambiente se configurato, altrimenti `GENESYS_EXEC_CLIENT_ID`/`GENESYS_EXEC_CLIENT_SECRET`, altrimenti il client di login del `.env`. Al ritorno (stesso redirect `APP_URL/api/auth/callback`) l'app verifica che il token sia dell'org target e della stessa persona della sessione, poi crea l'esecuzione con il token cifrato (`jobs.exec_token_encrypted`): il worker lo legge e lo cancella subito, usa il client dell'ambiente per init, controllo di deriva e stato precedente (sola lettura) e il token solo per `terraform apply` (`GENESYSCLOUD_ACCESS_TOKEN`). Senza token un ambiente con l'opzione attiva rifiuta l'esecuzione, sia nell'API sia nel worker. Requisiti: il client di esecuzione ha gli scope di scrittura delle aree portate e una durata del token sufficiente per l'esecuzione più lunga (il provider non rinnova il token); chi esegue ha nell'org target i ruoli per scrivere (es. `cx-as-code-full`). Nell'audit di Genesys le modifiche risultano fatte dalla persona.
 
 **Roles `cx-as-code-readonly` e `cx-as-code-full`.** Lo script `scripts/cx-as-code-roles.mjs` li crea (o aggiorna) in un'org leggendo il catalogo dei permessi dell'org (`/api/v2/authorization/permissions`, che dipende dalle licenze): il primo ha le sole azioni di lettura (`view`, `search`…) sui domain della configurazione, il secondo tutte le azioni sugli stessi domain. Dati operativi esclusi da entrambi (registrazioni, valutazioni, conversazioni, schedule degli agenti). `cx-as-code-readonly` va all'OAuth client dell'app, `cx-as-code-full` alle persone che eseguono i rilasci; entrambi con tutte le divisioni. Uso: `node scripts/cx-as-code-roles.mjs --region <regione> --client-id <id> --client-secret <secret> [--dry-run] [--out ruoli.json]` (client con `authorization:role:view/add/edit`), oppure `--token <access token>` al posto di client ID e secret: il token di una persona entrata nell'org, anche tramite Authorized Organizations (es. copiato dall'API Explorer del Developer Center), così nelle org clienti non serve creare un client solo per lo script. Lo script mostra l'org prima di scrivere.
 
@@ -289,7 +292,7 @@ Le tabelle principali sono quattro; i dati sensibili sono cifrati e non escono m
 
 | Tabella | Contenuto principale |
 | --- | --- |
-| `environments` | Short name, regione, client ID, secret cifrato, *solo sorgente*, *richiede approvazione*, regole Bot Connector (`bot_mappings`) |
+| `environments` | Short name, regione, client ID, secret cifrato, *solo sorgente*, *richiede approvazione*, *esecuzione con login personale*, regole Bot Connector (`bot_mappings`) |
 | `jobs` | Simulazioni ed esecuzioni: oggetti e azioni scelti, archi dell'albero, log, output e riepilogo del piano, motivo di blocco, artefatto cifrato, file scaricabili cifrati, scadenza, approvatore, collegamento plan ↔ esecuzione, risorse scritte, stato precedente cifrato per il ripristino, collegamento ripristino ↔ esecuzione, backup (scelta, archivio, conteggi), tipi Terraform generici, autore, date, rilascio (tag) |
 | `release_tags` | Rilasci: nome, ambiente target, descrizione, tag di origine (promozione), chiusura |
 | `release_objects` | Versioni degli oggetti nei rilasci: esecuzione, tipo (scritto, ripristinato, cancellato), oggetto sul target, contenuto normalizzato, versione pubblicata |

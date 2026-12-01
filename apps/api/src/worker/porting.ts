@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
+import { decrypt } from '../lib/crypto.js';
 import { GenesysClient, PermissionError } from '../genesys/client.js';
 import { CATALOG, WRAPUP_MAPPINGS_ID, listObjects } from '../genesys/catalog.js';
 import { lazyIdIndex } from '../genesys/dependencies.js';
@@ -690,9 +691,17 @@ async function runRollbackPlan(job: JobRow, workDir: string, log: JobLog, setJob
 
 /** Esecuzione: applica il piano salvato del plan collegato, solo se il target non è cambiato */
 async function runApply(job: JobRow, workDir: string, log: JobLog, setJob: SetJob) {
+  // Login personale: il token di chi esegue si legge una volta e si cancella subito dal database
+  const execToken = job.execTokenEncrypted ? decrypt(job.execTokenEncrypted) : undefined;
+  if (job.execTokenEncrypted) {
+    await db.update(schema.jobs).set({ execTokenEncrypted: null }).where(eq(schema.jobs.id, job.id));
+  }
   if (!job.planJobId) throw new Error('Esecuzione senza plan collegato: rifiutata');
   const [plan] = await db.select().from(schema.jobs).where(eq(schema.jobs.id, job.planJobId));
   const targetEnv = await getEnvironment(job.targetEnvId);
+  if (targetEnv.personalApply && !execToken) {
+    throw new Error(`${targetEnv.name} richiede l'esecuzione con il login personale sul target: nessuna modifica applicata`);
+  }
 
   // Controlli ripetuti qui (oltre che nell'API): il worker non si fida dello stato visto al momento della richiesta
   if (!plan || plan.mode !== 'PLAN' || plan.status !== 'SUCCEEDED') throw new Error('Plan non valido o non completato');
@@ -755,8 +764,14 @@ async function runApply(job: JobRow, workDir: string, log: JobLog, setJob: SetJo
     }
 
     // ---- Applicazione del piano salvato ----
-    log.info(`Scrittura su ${targetEnv.name}: applicazione del piano salvato`);
-    const res = await terraform(['apply', '-no-color', '-input=false', artifact.planFile], dir, tgtCreds, log.line);
+    // Con il login personale scrive la persona che esegue (i suoi ruoli sul target); letture e controlli
+    // restano con il client dell'ambiente, che può avere solo permessi di lettura
+    const applyCreds: TfCreds = execToken ? { accessToken: execToken, region: tgtCreds.region } : tgtCreds;
+    log.info(
+      `Scrittura su ${targetEnv.name}: applicazione del piano salvato` +
+        (execToken ? ` con il login personale di ${job.createdBy}` : " con le credenziali dell'ambiente"),
+    );
+    const res = await terraform(['apply', '-no-color', '-input=false', artifact.planFile], dir, applyCreds, log.line);
     const applied = appliedFromOutput(res.output);
     // Oggetti creati (anche con esito parziale): nel ripristino vanno cancellati
     snapshot.created = await createdResources(dir, saved);

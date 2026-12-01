@@ -46,6 +46,12 @@ const schema = z.object({
   /// OAuth client di tipo "Code Authorization" nell'org di login
   GENESYS_LOGIN_CLIENT_ID: z.string().min(1, 'GENESYS_LOGIN_CLIENT_ID obbligatorio'),
   GENESYS_LOGIN_CLIENT_SECRET: z.string().min(1, 'GENESYS_LOGIN_CLIENT_SECRET obbligatorio'),
+  /**
+   * Client Code Authorization per l'esecuzione con login personale (scope di scrittura). Facoltativo: senza, si usa
+   * il client di login, che deve allora avere anche gli scope di scrittura
+   */
+  GENESYS_EXEC_CLIENT_ID: z.preprocess(empty, z.string().optional()),
+  GENESYS_EXEC_CLIENT_SECRET: z.preprocess(empty, z.string().optional()),
   /// Facoltativo: solo gli utenti con questo ruolo Genesys possono entrare
   GENESYS_LOGIN_REQUIRED_ROLE: z.preprocess(empty, z.string().optional()),
   /// Facoltativo: elenco di email ammesse, separate da virgola

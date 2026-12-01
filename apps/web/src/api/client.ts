@@ -57,6 +57,8 @@ export interface Environment {
   allowAsTarget: boolean;
   /** Ambiente protetto: i plan richiedono l'approvazione di una seconda persona */
   requireApproval: boolean;
+  /** Esecuzioni e ripristini con il login personale di chi esegue */
+  personalApply: boolean;
   /** Come target: sostituzioni di integration, bot e versione nelle azioni Bot Connector dei Flows */
   botMappings?: BotMapping[] | null;
   /** Client di login delle persone in questa org (Code Authorization) */
@@ -245,6 +247,8 @@ export interface JobSummary {
   releaseTagName?: string | null;
   sourceEnvId: string;
   targetEnvId: string;
+  /** Il target richiede l'esecuzione con il login personale */
+  targetPersonalApply?: boolean;
   status: JobStatus;
   createdBy: string;
   createdAt: string;

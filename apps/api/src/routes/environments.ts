@@ -30,6 +30,8 @@ const envInput = z.object({
   allowAsTarget: z.boolean().default(true),
   /** Ambiente protetto: i plan verso questo target richiedono l'approvazione di una seconda persona */
   requireApproval: z.boolean().default(false),
+  /** Esecuzioni e ripristini con il login personale di chi esegue (il client dell'ambiente può essere in sola lettura) */
+  personalApply: z.boolean().default(true),
   /** Login delle persone in questa org (Code Authorization); vuoto = nessun login in questa org */
   loginClientId: z.string().trim().optional(),
   loginClientSecret: z.string().optional(),
@@ -44,6 +46,7 @@ const publicFields = {
   clientId: t.clientId,
   allowAsTarget: t.allowAsTarget,
   requireApproval: t.requireApproval,
+  personalApply: t.personalApply,
   botMappings: t.botMappings,
   loginClientId: t.loginClientId,
   createdAt: t.createdAt,
@@ -108,6 +111,7 @@ export async function environmentRoutes(app: FastifyInstance) {
         clientSecretEncrypted,
         allowAsTarget: body.allowAsTarget,
         requireApproval: body.requireApproval,
+        personalApply: body.personalApply,
         ...loginFields(body),
       })
       .returning(publicFields);
@@ -131,6 +135,7 @@ export async function environmentRoutes(app: FastifyInstance) {
         clientSecretEncrypted,
         allowAsTarget: body.allowAsTarget,
         requireApproval: body.requireApproval,
+        personalApply: body.personalApply,
         ...loginFields(body, current),
         updatedAt: new Date(),
       })

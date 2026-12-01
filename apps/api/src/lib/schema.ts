@@ -45,6 +45,11 @@ export const environments = pgTable('environments', {
   requireApproval: boolean('require_approval').notNull().default(false),
   /** Come target: sostituzioni di integration, bot e versione nelle azioni Bot Connector dei Flows portati */
   botMappings: jsonb('bot_mappings').$type<BotMapping[]>(),
+  /**
+   * Come target: le esecuzioni (anche i ripristini) scrivono con il login personale di chi esegue, non con il
+   * client dell'ambiente, che può avere solo permessi di lettura
+   */
+  personalApply: boolean('personal_apply').notNull().default(true),
   /** Login delle persone in questa org (OAuth client Code Authorization): permette di cambiare org dall'app */
   loginClientId: text('login_client_id'),
   /** Secret del client di login, cifrato come quello del client dell'ambiente */
@@ -128,6 +133,11 @@ export const jobs = pgTable('jobs', {
   terraformTypes: jsonb('terraform_types').$type<string[]>(),
   /** Backup: oggetti scelti, archivio cifrato su disco, dimensione e conteggi per tipo */
   backup: jsonb('backup').$type<BackupInfo>(),
+  /**
+   * Solo APPLY con login personale: access token di chi esegue, cifrato. Il worker lo legge e lo cancella
+   * subito; non esce mai dalle API
+   */
+  execTokenEncrypted: text('exec_token_encrypted'),
   /** Rilascio (tag) a cui appartiene: scelto all'esecuzione (APPLY); un ripristino eredita quello dell'esecuzione annullata */
   releaseTagId: uuid('release_tag_id'),
 }, (t) => [

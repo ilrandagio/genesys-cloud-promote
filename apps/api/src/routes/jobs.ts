@@ -10,7 +10,7 @@ import { enqueuePorting } from '../lib/queue.js';
 import { getEnvironment, HttpError } from '../lib/repo.js';
 import { unpackPlanFiles } from '../worker/artifact.js';
 import { tarGz } from '../lib/tar.js';
-import { decryptFileStream } from '../lib/crypto.js';
+import { decryptFileStream, encrypt } from '../lib/crypto.js';
 import { backupDir } from '../worker/backup.js';
 import path from 'node:path';
 import { requireAuth, sessionUser, type SessionUser } from './auth.js';
@@ -65,6 +65,7 @@ const publicFields = {
   sourceName: src.name,
   targetName: tgt.name,
   targetRequireApproval: tgt.requireApproval,
+  targetPersonalApply: tgt.personalApply,
   targetAllowAsTarget: tgt.allowAsTarget,
   planSummary: j.planSummary,
   blockedReason: j.blockedReason,
@@ -140,6 +141,102 @@ async function loadJob(id: string): Promise<PublicJob> {
   const [job] = await selectJobs().where(eq(j.id, id));
   if (!job) throw new HttpError(404, 'Job non trovato');
   return job;
+}
+
+/**
+ * Crea ed accoda l'esecuzione di un plan. Il plan si consuma in modo atomico (una sola esecuzione).
+ * execToken: access token della persona che esegue (login sul target), cifrato; obbligatorio se l'ambiente
+ * richiede l'esecuzione con login personale. Non viene mai restituito e il worker lo cancella appena letto.
+ */
+export async function startApply(opts: {
+  planId: string;
+  user: SessionUser;
+  releaseTagId?: string;
+  execToken?: string;
+  log: { info: (o: object, msg: string) => void };
+}): Promise<string> {
+  const { planId: id, user, releaseTagId, execToken, log } = opts;
+  if (!user.canApply) throw new HttpError(403, 'Non hai il permesso di eseguire i plan');
+  /** Rilascio (tag) scelto al momento dell'esecuzione: le versioni degli oggetti scritti vanno in quel tag */
+  const tag = releaseTagId
+    ? (await db.select().from(schema.releaseTags).where(eq(schema.releaseTags.id, releaseTagId)))[0]
+    : undefined;
+  if (releaseTagId && !tag) throw new HttpError(400, 'Rilascio (tag) non trovato');
+  if (tag?.closedAt) throw new HttpError(400, `Il rilascio "${tag.name}" è chiuso: riaprirlo o usare un altro tag`);
+
+  const applyId = randomUUID();
+  const created = await db.transaction(async (tx) => {
+    // Prima dell'aggiornamento: il target richiede il login personale?
+    const [pre] = await tx
+      .select({ personalApply: schema.environments.personalApply, name: schema.environments.name })
+      .from(j)
+      .innerJoin(schema.environments, eq(j.targetEnvId, schema.environments.id))
+      .where(eq(j.id, id));
+    if (pre?.personalApply && !execToken) {
+      throw new HttpError(409, `${pre.name} richiede l'esecuzione con il tuo login sul target: usa "Esegui il plan" dall'interfaccia`);
+    }
+    const [plan] = await tx
+      .update(j)
+      .set({ appliedJobId: applyId })
+      .where(
+        and(
+          eq(j.id, id),
+          eq(j.mode, 'PLAN'),
+          eq(j.status, 'SUCCEEDED'),
+          isNull(j.blockedReason),
+          isNull(j.appliedJobId),
+          isNotNull(j.artifactEncrypted),
+          gt(j.expiresAt, new Date()),
+        ),
+      )
+      .returning();
+    if (!plan) return undefined;
+
+    const target = await tx.select().from(schema.environments).where(eq(schema.environments.id, plan.targetEnvId));
+    const env = target[0];
+    if (!env?.allowAsTarget) throw new HttpError(409, `${env?.name ?? 'Il target'} non è abilitato come target`);
+    if (env.requireApproval && !plan.approvedBy) throw new HttpError(409, `${env.name} richiede l'approvazione del plan`);
+    if (tag && tag.targetEnvId !== plan.targetEnvId) throw new HttpError(400, `Il rilascio "${tag.name}" appartiene a un altro ambiente`);
+
+    await tx.insert(j).values({
+      id: applyId,
+      mode: 'APPLY',
+      sourceEnvId: plan.sourceEnvId,
+      targetEnvId: plan.targetEnvId,
+      items: plan.items,
+      planJobId: plan.id,
+      // Ripristino: sempre il tag dell'esecuzione annullata; altrimenti quello scelto ora (o della simulazione)
+      releaseTagId: plan.rollbackOfJobId ? plan.releaseTagId : (tag?.id ?? plan.releaseTagId),
+      createdBy: user.sub,
+      execTokenEncrypted: execToken ? encrypt(execToken) : null,
+      log:
+        `[porting] Esecuzione richiesta da ${user.sub} del plan ${plan.id} ` +
+        `(creato da ${plan.createdBy} il ${plan.createdAt.toISOString()})` +
+        (execToken ? `, con il login personale di ${user.sub} sul target` : ", con le credenziali dell'ambiente") +
+        '\n',
+    });
+    return plan;
+  });
+
+  if (!created) throw new HttpError(409, notExecutable(await loadJob(id)));
+  log.info({ plan: id, apply: applyId, by: user.sub, personal: !!execToken }, 'Esecuzione del plan richiesta');
+
+  try {
+    await enqueuePorting(applyId);
+  } catch (e) {
+    // Il plan resta consumato (nessun rilascio è partito): va rifatta la simulazione. Il token non serve più
+    await db
+      .update(j)
+      .set({
+        status: 'FAILED',
+        finishedAt: new Date(),
+        execTokenEncrypted: null,
+        log: sql`${j.log} || ${`[porting] ERRORE: impossibile accodare l'esecuzione: ${(e as Error).message}\n`}`,
+      })
+      .where(and(eq(j.id, applyId), eq(j.status, 'QUEUED')));
+    throw e;
+  }
+  return applyId;
 }
 
 export async function jobRoutes(app: FastifyInstance) {
@@ -248,73 +345,15 @@ export async function jobRoutes(app: FastifyInstance) {
    * il job di esecuzione. Due richieste contemporanee non possono entrambe riuscire; in più un indice univoco
    * sul database impedisce due esecuzioni dello stesso plan.
    */
+  /**
+   * Esecuzione con le credenziali dell'app (solo ambienti senza "Esecuzione con login personale").
+   * Con il login personale si passa da GET /api/auth/execute/:planId, che chiede il login sul target.
+   */
   app.post('/api/jobs/:id/apply', async (req) => {
     const { id } = req.params as { id: string };
     const user = sessionUser(req);
-    if (!user.canApply) throw new HttpError(403, 'Non hai il permesso di eseguire i plan');
-    /** Rilascio (tag) scelto al momento dell'esecuzione: le versioni degli oggetti scritti vanno in quel tag */
     const { releaseTagId } = z.object({ releaseTagId: z.string().uuid().optional() }).parse(req.body ?? {});
-    const tag = releaseTagId
-      ? (await db.select().from(schema.releaseTags).where(eq(schema.releaseTags.id, releaseTagId)))[0]
-      : undefined;
-    if (releaseTagId && !tag) throw new HttpError(400, 'Rilascio (tag) non trovato');
-    if (tag?.closedAt) throw new HttpError(400, `Il rilascio "${tag.name}" è chiuso: riaprirlo o usare un altro tag`);
-
-    const applyId = randomUUID();
-    const created = await db.transaction(async (tx) => {
-      const [plan] = await tx
-        .update(j)
-        .set({ appliedJobId: applyId })
-        .where(
-          and(
-            eq(j.id, id),
-            eq(j.mode, 'PLAN'),
-            eq(j.status, 'SUCCEEDED'),
-            isNull(j.blockedReason),
-            isNull(j.appliedJobId),
-            isNotNull(j.artifactEncrypted),
-            gt(j.expiresAt, new Date()),
-          ),
-        )
-        .returning();
-      if (!plan) return undefined;
-
-      const target = await tx.select().from(schema.environments).where(eq(schema.environments.id, plan.targetEnvId));
-      const env = target[0];
-      if (!env?.allowAsTarget) throw new HttpError(409, `${env?.name ?? 'Il target'} non è abilitato come target`);
-      if (env.requireApproval && !plan.approvedBy) throw new HttpError(409, `${env.name} richiede l'approvazione del plan`);
-      if (tag && tag.targetEnvId !== plan.targetEnvId) throw new HttpError(400, `Il rilascio "${tag.name}" appartiene a un altro ambiente`);
-
-      await tx.insert(j).values({
-        id: applyId,
-        mode: 'APPLY',
-        sourceEnvId: plan.sourceEnvId,
-        targetEnvId: plan.targetEnvId,
-        items: plan.items,
-        planJobId: plan.id,
-        // Ripristino: sempre il tag dell'esecuzione annullata; altrimenti quello scelto ora (o della simulazione)
-        releaseTagId: plan.rollbackOfJobId ? plan.releaseTagId : (tag?.id ?? plan.releaseTagId),
-        createdBy: user.sub,
-        log:
-          `[porting] Esecuzione richiesta da ${user.sub} del plan ${plan.id} ` +
-          `(creato da ${plan.createdBy} il ${plan.createdAt.toISOString()})\n`,
-      });
-      return plan;
-    });
-
-    if (!created) throw new HttpError(409, notExecutable(await loadJob(id)));
-    req.log.info({ plan: id, apply: applyId, by: user.sub }, 'Esecuzione del plan richiesta');
-
-    try {
-      await enqueuePorting(applyId);
-    } catch (e) {
-      // Il plan resta consumato (nessun rilascio è partito): va rifatta la simulazione
-      await db
-        .update(j)
-        .set({ status: 'FAILED', finishedAt: new Date(), log: sql`${j.log} || ${`[porting] ERRORE: impossibile accodare l'esecuzione: ${(e as Error).message}\n`}` })
-        .where(and(eq(j.id, applyId), eq(j.status, 'QUEUED')));
-      throw e;
-    }
+    const applyId = await startApply({ planId: id, user, releaseTagId, log: req.log });
     return { id: applyId };
   });
 

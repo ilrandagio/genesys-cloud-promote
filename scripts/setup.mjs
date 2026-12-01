@@ -47,6 +47,11 @@ APP_URL=${appUrl}
 GENESYS_LOGIN_REGION=${region}
 GENESYS_LOGIN_CLIENT_ID=${clientId}
 GENESYS_LOGIN_CLIENT_SECRET=${clientSecret}
+
+# Esecuzione con login personale (ambienti con l'opzione attiva): client Code Authorization con gli scope di
+# scrittura, stesso redirect URI del login. Facoltativo: senza, si usa il client di login (che deve avere gli scope).
+GENESYS_EXEC_CLIENT_ID=
+GENESYS_EXEC_CLIENT_SECRET=
 # Facoltativi: limitare l'accesso a un ruolo Genesys e/o a un elenco di email
 GENESYS_LOGIN_REQUIRED_ROLE=
 APP_ALLOWED_EMAILS=

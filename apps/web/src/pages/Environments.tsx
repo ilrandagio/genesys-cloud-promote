@@ -54,7 +54,7 @@ export default function EnvironmentsPage() {
     setEditing(env);
     form.resetFields();
     if (env !== 'new') form.setFieldsValue(env);
-    else form.setFieldsValue({ allowAsTarget: true, requireApproval: false });
+    else form.setFieldsValue({ allowAsTarget: true, requireApproval: false, personalApply: true });
   };
 
   return (
@@ -83,6 +83,7 @@ export default function EnvironmentsPage() {
                 {v ? <Tag color="green">sorgente e target</Tag> : <Tag>solo sorgente</Tag>}
                 {env.requireApproval && <Tag color="purple">protetto: approvazione richiesta</Tag>}
                 {env.loginClientId && <Tag color="blue">login</Tag>}
+                {env.allowAsTarget && env.personalApply && <Tag color="gold">esegue con login personale</Tag>}
               </Space>
             ),
           },
@@ -166,6 +167,14 @@ export default function EnvironmentsPage() {
             }
           </Form.Item>
           <Form.Item name="allowAsTarget" label="Utilizzabile come target" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+          <Form.Item
+            name="personalApply"
+            label="Esecuzione con login personale"
+            valuePropName="checked"
+            extra="Esecuzioni e ripristini verso questo ambiente scrivono con l'utenza di chi esegue (login sul target al momento di eseguire). Il client qui sopra può avere solo permessi di lettura (ruolo cx-as-code-readonly)."
+          >
             <Switch />
           </Form.Item>
           <Form.Item

@@ -108,11 +108,26 @@ export default function JobView({
           {!j.rollbackOfJobId && (
             <span>{releaseTagId ? 'La versione degli oggetti scritti verrà registrata nel rilascio scelto.' : 'Nessun rilascio (tag) scelto.'}</span>
           )}
+          {j.targetPersonalApply && (
+            <Alert
+              type="info"
+              showIcon
+              message={`Si scrive con la tua utenza: ora ti verrà chiesto il login su ${j.targetName}`}
+              description="Le modifiche risultano fatte da te e richiedono i tuoi ruoli sul target. Il token resta solo per questa esecuzione."
+            />
+          )}
         </Space>
       ),
       okText: 'Esegui il plan',
       okButtonProps: { danger: true },
-      onOk: () => call(`/api/jobs/${j.id}/apply`, (res) => onApplied?.(res.id), releaseTagId ? { releaseTagId } : undefined),
+      onOk: () => {
+        if (j.targetPersonalApply) {
+          // Login sul target con la propria utenza; al ritorno parte l'esecuzione
+          window.location.href = appUrl(`/api/auth/execute/${j.id}${releaseTagId ? `?releaseTagId=${releaseTagId}` : ''}`);
+          return;
+        }
+        return call(`/api/jobs/${j.id}/apply`, (res) => onApplied?.(res.id), releaseTagId ? { releaseTagId } : undefined);
+      },
     });
 
   const discard = () =>

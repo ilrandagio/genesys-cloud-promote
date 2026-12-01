@@ -7,6 +7,8 @@ import { asc, eq } from 'drizzle-orm';
 import { db, schema } from '../lib/db.js';
 import { decrypt } from '../lib/crypto.js';
 import { GenesysClient } from '../genesys/client.js';
+import { startApply } from './jobs.js';
+import { HttpError } from '../lib/repo.js';
 
 /**
  * Login con Genesys Cloud: OAuth 2.0 Authorization Code + PKCE verso l'org di login.
@@ -124,6 +126,77 @@ function fail(reply: FastifyReply, message: string) {
   return reply.redirect(`${config.APP_URL}/?loginError=${encodeURIComponent(message)}`);
 }
 
+/** Client per l'esecuzione con login personale: quello di login dell'ambiente, poi GENESYS_EXEC_*, poi quello di login */
+function execClient(env: typeof schema.environments.$inferSelect) {
+  if (env.loginClientId && env.loginClientSecretEncrypted) {
+    return { clientId: env.loginClientId, clientSecret: decrypt(env.loginClientSecretEncrypted) };
+  }
+  if (config.GENESYS_EXEC_CLIENT_ID && config.GENESYS_EXEC_CLIENT_SECRET) {
+    return { clientId: config.GENESYS_EXEC_CLIENT_ID, clientSecret: config.GENESYS_EXEC_CLIENT_SECRET };
+  }
+  return mainClient();
+}
+
+/**
+ * Ritorno dal login di esecuzione: il token deve essere dell'org target e della stessa persona della sessione.
+ * Poi il plan viene eseguito con quel token (passato cifrato al worker, che lo cancella appena letto).
+ */
+async function executeWithToken(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  code: string,
+  saved: { verifier: string; planId: string; envId: string; orgId: string; releaseTagId?: string },
+) {
+  const back = (msg: string) =>
+    reply.redirect(`${config.APP_URL}/jobs/${encodeURIComponent(saved.planId)}?execError=${encodeURIComponent(msg)}`);
+  try {
+    await req.jwtVerify();
+  } catch {
+    return fail(reply, 'Sessione scaduta: accedi di nuovo');
+  }
+  const user = req.user as SessionUser;
+  const [env] = await db.select().from(schema.environments).where(eq(schema.environments.id, saved.envId));
+  if (!env) return back('Ambiente target non trovato');
+  const client = execClient(env);
+  const tokenRes = await fetch(`https://login.${env.region}/oauth/token`, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Basic ' + Buffer.from(`${client.clientId}:${client.clientSecret}`).toString('base64'),
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: saved.verifier }),
+  });
+  if (!tokenRes.ok) {
+    req.log.error({ status: tokenRes.status, body: await tokenRes.text() }, 'Login di esecuzione: scambio del code fallito');
+    return back('Login sul target non riuscito (scambio del codice): verificare il client di esecuzione e il redirect URI');
+  }
+  const { access_token } = (await tokenRes.json()) as { access_token: string };
+  const meRes = await fetch(`https://api.${env.region}/api/v2/users/me?expand=organization`, {
+    headers: { Authorization: `Bearer ${access_token}` },
+  });
+  if (!meRes.ok) return back(`Profilo sul target non leggibile (${meRes.status})`);
+  const me = (await meRes.json()) as { email?: string; username?: string; organization?: { id?: string; name?: string } };
+  const email = (me.email ?? me.username ?? '').toLowerCase();
+  if (me.organization?.id && me.organization.id !== saved.orgId) {
+    return back(`Il login è avvenuto su un'altra org (${me.organization.name ?? me.organization.id}), non su ${env.name}`);
+  }
+  if (email !== user.sub.toLowerCase()) {
+    return back(`Il login sul target è di ${email || 'un altro utente'}, non di ${user.sub}: esegui con la tua utenza`);
+  }
+  try {
+    const applyId = await startApply({
+      planId: saved.planId,
+      user,
+      releaseTagId: saved.releaseTagId,
+      execToken: access_token,
+      log: req.log,
+    });
+    return reply.redirect(`${config.APP_URL}/jobs/${applyId}`);
+  } catch (e) {
+    return back(e instanceof HttpError ? e.message : (e as Error).message);
+  }
+}
+
 export async function authRoutes(app: FastifyInstance) {
   /** Dove si può fare login: org predefinita, ambienti configurati e regioni (anche dalla pagina di login) */
   app.get('/api/auth/orgs', async () => {
@@ -178,6 +251,58 @@ export async function authRoutes(app: FastifyInstance) {
       .redirect(url.toString());
   });
 
+  /**
+   * Esecuzione con login personale: login sull'org target (regione dell'ambiente, ingresso diretto con target =
+   * ID dell'org) con il client di esecuzione; al ritorno il plan viene eseguito con il token della persona.
+   * ?releaseTagId=<id> rilascio scelto per l'esecuzione.
+   */
+  app.get('/api/auth/execute/:planId', async (req, reply) => {
+    const { planId } = req.params as { planId: string };
+    const back = (msg: string) => reply.redirect(`${config.APP_URL}/jobs/${encodeURIComponent(planId)}?execError=${encodeURIComponent(msg)}`);
+    try {
+      await req.jwtVerify();
+    } catch {
+      return fail(reply, 'Sessione scaduta: accedi di nuovo');
+    }
+    const user = req.user as SessionUser;
+    if (!user.canApply) return back('Non hai il permesso di eseguire i plan');
+    if (!/^[0-9a-f-]{36}$/i.test(planId)) return back('Plan non valido');
+    const raw = (req.query as { releaseTagId?: string }).releaseTagId;
+    const releaseTagId = raw && /^[0-9a-f-]{36}$/i.test(raw) ? raw : undefined;
+    const [plan] = await db.select().from(schema.jobs).where(eq(schema.jobs.id, planId));
+    if (!plan || plan.mode !== 'PLAN') return back('Plan non trovato');
+    const [env] = await db.select().from(schema.environments).where(eq(schema.environments.id, plan.targetEnvId));
+    if (!env) return back('Ambiente target non trovato');
+    const client = execClient(env);
+    // ID dell'org target, letto con il client dell'ambiente: login diretto e verifica del token al ritorno
+    let orgId: string;
+    try {
+      orgId = (await new GenesysClient(env).get<{ id: string }>('/api/v2/organizations/me')).id;
+    } catch (e) {
+      return back(`Org target non leggibile: ${(e as Error).message}`);
+    }
+    const state = b64url(randomBytes(24));
+    const verifier = b64url(randomBytes(48));
+    const url = new URL(`https://login.${env.region}/oauth/authorize`);
+    url.searchParams.set('response_type', 'code');
+    url.searchParams.set('client_id', client.clientId);
+    url.searchParams.set('redirect_uri', redirectUri);
+    url.searchParams.set('state', state);
+    url.searchParams.set('code_challenge', b64url(createHash('sha256').update(verifier).digest()));
+    url.searchParams.set('code_challenge_method', 'S256');
+    url.searchParams.set('target', orgId);
+    return reply
+      .setCookie(STATE_COOKIE, JSON.stringify({ state, verifier, kind: 'exec', planId, releaseTagId, envId: env.id, orgId }), {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure,
+        path: STATE_PATH,
+        maxAge: 600,
+        signed: true,
+      })
+      .redirect(url.toString());
+  });
+
   /** Ritorno da Genesys: scambio del code, lettura dell'utente, emissione della sessione */
   app.get('/api/auth/callback', async (req, reply) => {
     const q = req.query as Record<string, string | undefined>;
@@ -188,8 +313,19 @@ export async function authRoutes(app: FastifyInstance) {
     const raw = req.cookies[STATE_COOKIE];
     const unsigned = raw ? req.unsignCookie(raw) : undefined;
     if (!unsigned?.valid || !unsigned.value) return fail(reply, 'Sessione di login scaduta, riprova');
-    const saved = JSON.parse(unsigned.value) as { state: string; verifier: string; envId?: string; region?: string; prompt?: boolean };
+    const saved = JSON.parse(unsigned.value) as {
+      state: string;
+      verifier: string;
+      envId?: string;
+      region?: string;
+      prompt?: boolean;
+      kind?: 'exec';
+      planId?: string;
+      releaseTagId?: string;
+      orgId?: string;
+    };
     if (!q.code || q.state !== saved.state) return fail(reply, 'Risposta di login non valida, riprova');
+    if (saved.kind === 'exec') return executeWithToken(req, reply, q.code, saved as Required<Pick<typeof saved, 'verifier' | 'planId' | 'envId' | 'orgId'>> & { releaseTagId?: string });
     const org = await loginOrg({ envId: saved.envId, region: saved.region });
     if (!org) return fail(reply, "Org scelta non più disponibile");
     const loginBase = `https://login.${org.region}`;

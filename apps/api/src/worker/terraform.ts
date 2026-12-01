@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process';
 import { config } from '../config.js';
 
-export interface TfCreds {
-  clientId: string;
-  clientSecret: string;
-  region: string; // regione AWS, es. eu-central-1
-}
+/**
+ * Credenziali per Terraform: il client dell'ambiente (client credentials) oppure l'access token della persona
+ * che esegue (login personale sul target)
+ */
+export type TfCreds =
+  | { clientId: string; clientSecret: string; region: string; accessToken?: undefined } // regione AWS, es. eu-central-1
+  | { accessToken: string; region: string; clientId?: undefined; clientSecret?: undefined };
 
 /** Esegue terraform con le credenziali dell'org indicata, inoltrando l'output riga per riga. */
 export function terraform(
@@ -16,14 +18,16 @@ export function terraform(
 ): Promise<{ code: number; output: string }> {
   return new Promise((resolve, reject) => {
     // Ambiente del processo (serve su Windows: SystemRoot, APPDATA, TEMP, proxy...) senza i segreti dell'app
-    const { JWT_SECRET, ENCRYPTION_KEY, GENESYS_LOGIN_CLIENT_SECRET, DATABASE_URL, REDIS_URL, ...baseEnv } = process.env;
+    const { JWT_SECRET, ENCRYPTION_KEY, GENESYS_LOGIN_CLIENT_SECRET, GENESYS_EXEC_CLIENT_SECRET, DATABASE_URL, REDIS_URL, ...baseEnv } =
+      process.env;
     const child = spawn(config.TERRAFORM_BIN, [...args], {
       cwd,
       env: {
         ...baseEnv,
         TF_IN_AUTOMATION: '1',
-        GENESYSCLOUD_OAUTHCLIENT_ID: creds.clientId,
-        GENESYSCLOUD_OAUTHCLIENT_SECRET: creds.clientSecret,
+        ...(creds.accessToken
+          ? { GENESYSCLOUD_ACCESS_TOKEN: creds.accessToken }
+          : { GENESYSCLOUD_OAUTHCLIENT_ID: creds.clientId, GENESYSCLOUD_OAUTHCLIENT_SECRET: creds.clientSecret }),
         GENESYSCLOUD_REGION: creds.region,
       },
     });

@@ -16,6 +16,10 @@ const VOLATILE = new Set([
   'successSchemaUri',
   'dateCreated',
   'dateModified',
+  // Scripts: date e org dell'export, diverse a ogni pubblicazione e tra org
+  'createdDate',
+  'modifiedDate',
+  'organizationId',
   'createdBy',
   'modifiedBy',
   'version',
@@ -37,6 +41,22 @@ const VOLATILE = new Set([
 const IGNORED_BY_TYPE: Partial<Record<ObjectType, Set<string>>> = {
   integration: new Set(['notes', 'reportedState', 'lastUpdated']),
 };
+
+/**
+ * Chiavi in ordine alfabetico a ogni livello. Serve per il confronto riga per riga dei contenuti salvati nel
+ * database: PostgreSQL (jsonb) riordina le chiavi degli oggetti, e lo stesso contenuto sembrerebbe tutto diverso.
+ */
+export function sortKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((k) => [k, sortKeys((value as Record<string, unknown>)[k])]),
+    );
+  }
+  return value;
+}
 
 /** Rimuove campi volatili e GUID: i riferimenti vengono confrontati per nome */
 export function normalize(value: unknown, type?: ObjectType): unknown {

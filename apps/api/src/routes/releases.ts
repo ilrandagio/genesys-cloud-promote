@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { GenesysClient } from '../genesys/client.js';
-import { diffPaths } from '../genesys/compare.js';
+import { diffPaths, normalize, sortKeys } from '../genesys/compare.js';
 import { db, schema } from '../lib/db.js';
 import type { ReleaseObject } from '../lib/schema.js';
 import { getEnvironment, HttpError } from '../lib/repo.js';
@@ -38,6 +38,12 @@ const brief = (x: ReleaseObject) => ({
   comparable: x.content != null,
   capturedAt: x.capturedAt,
 });
+
+/**
+ * Contenuto salvato, rinormalizzato con le regole attuali: versioni salvate prima di un'aggiunta ai campi
+ * ignorati (es. date degli Scripts) restano confrontabili
+ */
+const current = (o: ReleaseObject) => (o.content == null ? o.content : normalize(o.content, (o.type ?? undefined) as any));
 
 type CompareStatus = 'same' | 'different' | 'only_tag' | 'only_other' | 'missing_live' | 'not_comparable';
 
@@ -211,7 +217,7 @@ export async function releaseRoutes(app: FastifyInstance) {
           const live = await liveContent(client, x.type as any, x.targetId);
           if (!live) rows.push({ ...row, status: 'missing_live' });
           else {
-            const diff = diffPaths(live.content, x.content, '', [], 30);
+            const diff = diffPaths(live.content, current(x), '', [], 30);
             rows.push({ ...row, status: diff.length ? 'different' : 'same', diff, liveVersion: live.version });
           }
         } catch (e) {
@@ -234,7 +240,7 @@ export async function releaseRoutes(app: FastifyInstance) {
       if (!y) rows.push({ key: k, status: 'only_tag', tag: brief(x) });
       else if (x.content == null || y.content == null) rows.push({ key: k, status: 'not_comparable', tag: brief(x), other: brief(y) });
       else {
-        const diff = diffPaths(y.content, x.content, '', [], 30);
+        const diff = diffPaths(current(y), current(x), '', [], 30);
         rows.push({ key: k, status: diff.length ? 'different' : 'same', tag: brief(x), other: brief(y), diff });
       }
     }
@@ -257,6 +263,7 @@ export async function releaseRoutes(app: FastifyInstance) {
       const live = await liveContent(new GenesysClient(await getEnvironment(tag.targetEnvId)), mine.type as any, mine.targetId);
       other = live?.content ?? null;
     } else if (theirs) other = theirs.content;
-    return { tag: mine?.content ?? null, other };
+    // Chiavi in ordine (il database le riordina) e regole di normalizzazione attuali su entrambi i lati
+    return { tag: mine ? sortKeys(current(mine)) : null, other: other == null ? null : sortKeys(theirs && q.live !== '1' ? current(theirs) : other) };
   });
 }

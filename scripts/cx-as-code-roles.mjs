@@ -64,6 +64,12 @@ const EXCLUDED = [
 /** Azioni di sola lettura */
 const READ_ACTION = /^(view|read|search|list)/i;
 
+/**
+ * Azioni che Genesys chiama "create" ma che servono solo a leggere: l'export di Terraform (tf_export) esporta i
+ * Flows con un job di export di Architect, che richiede architect:jobExport:create (non modifica la configurazione).
+ */
+const READ_EXTRA = new Set(['architect:jobExport:create']);
+
 const api = `https://api.${region}`;
 
 async function token() {
@@ -124,7 +130,9 @@ function policies(onlyRead) {
     if (!wanted.has(domain.toLowerCase())) continue;
     for (const [entity, actions] of [...entities].sort(([a], [b]) => a.localeCompare(b))) {
       if (EXCLUDED.some((re) => re.test(`${domain}:${entity}`))) continue;
-      const actionSet = [...actions].filter((a) => !onlyRead || READ_ACTION.test(a)).sort();
+      const actionSet = [...actions]
+        .filter((a) => !onlyRead || READ_ACTION.test(a) || READ_EXTRA.has(`${domain}:${entity}:${a}`))
+        .sort();
       if (actionSet.length) out.push({ domain, entityName: entity, actionSet });
     }
   }

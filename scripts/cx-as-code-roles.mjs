@@ -64,6 +64,15 @@ const EXCLUDED = [
 /** Azioni di sola lettura */
 const READ_ACTION = /^(view|read|search|list)/i;
 
+/**
+ * Permessi con un'azione di scrittura nel nome che in pratica servono solo a leggere, quindi inclusi anche nel Role
+ * di sola lettura. architect:jobExport:create: il provider Terraform esporta i flow Architect in YAML creando un
+ * export job (POST /api/v2/flows/jobs); senza, l'export dei flow fallisce con 403 in architectFlowResolver.
+ */
+const READ_EQUIVALENT = new Set(['architect:jobexport:create']);
+const isRead = (domain, entity, action) =>
+  READ_ACTION.test(action) || READ_EQUIVALENT.has(`${domain}:${entity}:${action}`.toLowerCase());
+
 const api = `https://api.${region}`;
 
 async function token() {
@@ -124,7 +133,7 @@ function policies(onlyRead) {
     if (!wanted.has(domain.toLowerCase())) continue;
     for (const [entity, actions] of [...entities].sort(([a], [b]) => a.localeCompare(b))) {
       if (EXCLUDED.some((re) => re.test(`${domain}:${entity}`))) continue;
-      const actionSet = [...actions].filter((a) => !onlyRead || READ_ACTION.test(a)).sort();
+      const actionSet = [...actions].filter((a) => !onlyRead || isRead(domain, entity, a)).sort();
       if (actionSet.length) out.push({ domain, entityName: entity, actionSet });
     }
   }

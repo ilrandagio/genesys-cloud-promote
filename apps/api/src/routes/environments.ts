@@ -32,6 +32,7 @@ const envInput = z.object({
   requireApproval: z.boolean().default(false),
   /** Esecuzioni e ripristini con il login personale di chi esegue (il client dell'ambiente può essere in sola lettura) */
   personalApply: z.boolean().default(true),
+  drAutoApply: z.boolean().default(false),
   /** Login delle persone in questa org (Code Authorization); vuoto = nessun login in questa org */
   loginClientId: z.string().trim().optional(),
   loginClientSecret: z.string().optional(),
@@ -47,6 +48,7 @@ const publicFields = {
   allowAsTarget: t.allowAsTarget,
   requireApproval: t.requireApproval,
   personalApply: t.personalApply,
+  drAutoApply: t.drAutoApply,
   botMappings: t.botMappings,
   loginClientId: t.loginClientId,
   createdAt: t.createdAt,
@@ -112,6 +114,7 @@ export async function environmentRoutes(app: FastifyInstance) {
         allowAsTarget: body.allowAsTarget,
         requireApproval: body.requireApproval,
         personalApply: body.personalApply,
+        drAutoApply: body.drAutoApply,
         ...loginFields(body),
       })
       .returning(publicFields);
@@ -136,6 +139,7 @@ export async function environmentRoutes(app: FastifyInstance) {
         allowAsTarget: body.allowAsTarget,
         requireApproval: body.requireApproval,
         personalApply: body.personalApply,
+        drAutoApply: body.drAutoApply,
         ...loginFields(body, current),
         updatedAt: new Date(),
       })

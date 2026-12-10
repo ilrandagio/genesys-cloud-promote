@@ -108,6 +108,24 @@ function grants(role: string | undefined, emails: Set<string>, userRoles: string
   return (!!role && userRoles.includes(role.toLowerCase())) || emails.has(email);
 }
 
+/**
+ * Regole di accesso all'app per una persona (email e nomi dei ruoli Genesys): le stesse del login.
+ * Usate anche dal DR avviato da chiamata, dove l'identità viene dai token.
+ */
+export function accessFor(email: string, roleNames: string[]) {
+  const roles = roleNames.map((r) => r.toLowerCase());
+  const e = email.toLowerCase();
+  if (allowedEmails && !allowedEmails.has(e)) return { allowed: false as const, reason: `L'utente ${e} non è abilitato a questa applicazione` };
+  if (config.GENESYS_LOGIN_REQUIRED_ROLE && !roles.includes(config.GENESYS_LOGIN_REQUIRED_ROLE.toLowerCase())) {
+    return { allowed: false as const, reason: `Serve il ruolo Genesys "${config.GENESYS_LOGIN_REQUIRED_ROLE}" per usare questa applicazione` };
+  }
+  return {
+    allowed: true as const,
+    canApply: grants(config.GENESYS_APPLY_ROLE, applyEmails, roles, e),
+    canApprove: grants(config.GENESYS_APPROVER_ROLE, approverEmails, roles, e),
+  };
+}
+
 /** Utente della sessione corrente (dopo requireAuth) */
 export const sessionUser = (req: FastifyRequest) => req.user as SessionUser;
 

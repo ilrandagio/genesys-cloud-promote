@@ -8,6 +8,7 @@ import { closeDb, migrateDb, usingPglite } from './lib/db.js';
 import { localQueueIdle } from './lib/queue.js';
 import { failInterruptedJobs, purgeStaleArtifacts } from './lib/maintenance.js';
 import { releaseRoutes } from './routes/releases.js';
+import { drProfileRoutes, drPublicRoutes } from './routes/dr.js';
 import { authRoutes, COOKIE } from './routes/auth.js';
 import { environmentRoutes } from './routes/environments.js';
 import { jobRoutes } from './routes/jobs.js';
@@ -42,6 +43,8 @@ await app.register(environmentRoutes);
 await app.register(objectRoutes);
 await app.register(jobRoutes);
 await app.register(releaseRoutes);
+await app.register(drPublicRoutes);
+await app.register(drProfileRoutes);
 
 await app.listen({ port: config.API_PORT, host: '0.0.0.0' });
 app.log.info(

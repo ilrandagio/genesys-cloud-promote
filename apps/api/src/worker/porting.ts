@@ -145,6 +145,7 @@ import {
 import { runBackup } from './backup.js';
 import { applyBotMappings, checkBotRefs } from './botConnector.js';
 import { captureRelease } from './releases.js';
+import { continueDrRun, prepareDrPlan } from './drRun.js';
 import { exportObjects } from './exporter.js';
 import { checkExportVariables, matchGenericOnTarget, resourceExists, stateIds, unresolvedGenericIds } from './generic.js';
 import {
@@ -215,7 +216,8 @@ export async function runPortingJob(jobId: string) {
   try {
     if (job.mode === 'BACKUP') await runBackup(job, workDir, log, setJob);
     else if (job.mode === 'PLAN' && job.rollbackOfJobId) await runRollbackPlan(job, workDir, log, setJob);
-    else if (job.mode === 'PLAN') await runPlan(job, workDir, log, setJob);
+    // DR avviato da chiamata: oggetti e scelte dal profilo, qui nel worker
+    else if (job.mode === 'PLAN') await runPlan(await prepareDrPlan(job, log, setJob), workDir, log, setJob);
     else await runApply(job, workDir, log, setJob);
     log.info('Completato');
     await log.close();
@@ -227,6 +229,18 @@ export async function runPortingJob(jobId: string) {
   } finally {
     // La cartella di lavoro può contenere secret (tfvars, state): non lasciare nulla su disco
     if (!process.env.KEEP_WORKDIR) await rm(workDir, { recursive: true, force: true });
+  }
+  // DR avviato da chiamata: a simulazione riuscita parte subito l'esecuzione (anche in caso di errore il token
+  // viene tolto dal plan)
+  if (job.mode === 'PLAN' && job.autoApply) {
+    const drLog = new JobLog(jobId);
+    try {
+      await continueDrRun(jobId, drLog);
+    } catch (e) {
+      drLog.info(`ERRORE: esecuzione del Disaster Recovery non avviata: ${(e as Error).message}`);
+    } finally {
+      await drLog.close();
+    }
   }
 }
 

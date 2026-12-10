@@ -50,6 +50,11 @@ export const environments = pgTable('environments', {
    * client dell'ambiente, che può avere solo permessi di lettura
    */
   personalApply: boolean('personal_apply').notNull().default(true),
+  /**
+   * Ambiente di Disaster Recovery: ammette il DR avviato da chiamata (POST /api/dr/run) con esecuzione
+   * automatica, senza approvazione a 4 occhi
+   */
+  drAutoApply: boolean('dr_auto_apply').notNull().default(false),
   /** Login delle persone in questa org (OAuth client Code Authorization): permette di cambiare org dall'app */
   loginClientId: text('login_client_id'),
   /** Secret del client di login, cifrato come quello del client dell'ambiente */
@@ -138,6 +143,10 @@ export const jobs = pgTable('jobs', {
    * subito; non esce mai dalle API
    */
   execTokenEncrypted: text('exec_token_encrypted'),
+  /** Solo PLAN: DR avviato da chiamata; a simulazione riuscita parte l'esecuzione con il token di chi ha chiamato */
+  autoApply: boolean('auto_apply').notNull().default(false),
+  /** Profilo DR da cui è nato il job */
+  drProfileId: uuid('dr_profile_id'),
   /** Rilascio (tag) a cui appartiene: scelto all'esecuzione (APPLY); un ripristino eredita quello dell'esecuzione annullata */
   releaseTagId: uuid('release_tag_id'),
 }, (t) => [
@@ -198,3 +207,22 @@ export const releaseObjects = pgTable('release_objects', {
 
 export type ReleaseTag = typeof releaseTags.$inferSelect;
 export type ReleaseObject = typeof releaseObjects.$inferSelect;
+
+/**
+ * Profilo di Disaster Recovery: cosa portare (tipi interi o oggetti scelti, tipi Terraform generici) tra due
+ * ambienti. Avviato da POST /api/dr/run con i token delle due org.
+ */
+export const drProfiles = pgTable('dr_profiles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull().unique(),
+  sourceEnvId: uuid('source_env_id').notNull().references(() => environments.id),
+  targetEnvId: uuid('target_env_id').notNull().references(() => environments.id),
+  selection: jsonb('selection').$type<{ type: string; all: boolean; objects?: { id: string; name: string; subtype?: string }[] }[]>().notNull(),
+  terraformTypes: jsonb('terraform_types').$type<string[]>().notNull().default([]),
+  includeDivisions: boolean('include_divisions').notNull().default(false),
+  createdBy: text('created_by').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+export type DrProfile = typeof drProfiles.$inferSelect;

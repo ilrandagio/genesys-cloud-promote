@@ -3,9 +3,9 @@ import { z } from 'zod';
 import { TERRAFORM_TYPES } from '../genesys/terraformTypes.js';
 import { CATALOG, listObjects } from '../genesys/catalog.js';
 import { GenesysClient } from '../genesys/client.js';
-import { TargetComparer, diffPaths, normalize } from '../genesys/compare.js';
-import { buildDependencyTree, lazyIdIndex } from '../genesys/dependencies.js';
-import { annotateSettings, targetOptions } from '../genesys/targetSettings.js';
+import { diffPaths, normalize } from '../genesys/compare.js';
+import { targetOptions } from '../genesys/targetSettings.js';
+import { analyzeObjects } from '../genesys/autoAnalysis.js';
 import { OBJECT_TYPES, toDivision, type ObjectType } from '../genesys/types.js';
 import { getEnvironment } from '../lib/repo.js';
 import { requireAuth } from './auth.js';
@@ -112,28 +112,6 @@ export async function objectRoutes(app: FastifyInstance) {
       .parse(req.body);
 
     const [source, target] = await Promise.all([clientFor(body.sourceEnvId), clientFor(body.targetEnvId)]);
-    const comparer = new TargetComparer(source, target);
-
-    const trees = [];
-    const idIndex = lazyIdIndex(source);
-    for (const obj of body.objects) {
-      const tree = await buildDependencyTree(source, obj, { includeDivisions: body.includeDivisions, idIndex });
-      await comparer.annotate(tree);
-      trees.push(tree);
-    }
-
-    // Campaigns e Queues: impostazioni legate all'org (Site, Edge Group, email, numero) da scegliere sul target
-    await annotateSettings(source, target, trees);
-
-    const built = idIndex.peek();
-    const unreadable = built ? (await built).unreadable : [];
-    const warnings = unreadable.length
-      ? [
-          `Tipi di oggetto non leggibili dal client OAuth del sorgente: ${unreadable.join('; ')}. ` +
-            `I riferimenti a questi oggetti non possono essere riconosciuti nell'analisi. ` +
-            `I permessi si aggiungono al Role del client OAuth (Admin > OAuth > client > Roles).`,
-        ]
-      : [];
-    return { trees, warnings };
+    return analyzeObjects(source, target, body.objects, body.includeDivisions);
   });
 }

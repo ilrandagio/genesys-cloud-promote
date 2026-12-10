@@ -509,6 +509,7 @@ export default function PortingPage({ mode = 'porting' }: { mode?: 'porting' | '
               style={{ width: 280 }}
               placeholder="Ambiente sorgente"
               options={envOptions}
+              showSearch optionFilterProp="label" filterSort={(a, b) => String(a.label).localeCompare(String(b.label))}
               value={sourceId}
               onChange={(v) => {
                 setSourceId(v);
@@ -525,6 +526,7 @@ export default function PortingPage({ mode = 'porting' }: { mode?: 'porting' | '
               style={{ width: 280 }}
               placeholder="Ambiente target"
               options={targetOptions}
+              showSearch optionFilterProp="label" filterSort={(a, b) => String(a.label).localeCompare(String(b.label))}
               value={targetId}
               disabled={!sourceId}
               onChange={(v) => {

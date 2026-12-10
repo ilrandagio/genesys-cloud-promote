@@ -107,6 +107,7 @@ export default function BackupPage() {
               value={envId}
               onChange={(v) => setEnvId(v)}
               options={(envs.data ?? []).map((e) => ({ value: e.id, label: `${e.name} (${e.region})` }))}
+              showSearch optionFilterProp="label" filterSort={(a, b) => String(a.label).localeCompare(String(b.label))}
             />
           </Space>
           {envId && !full && (

@@ -55,7 +55,9 @@ con analisi delle dipendenze e confronto con il target prima di scrivere.
    dal tag le versioni annullate. Il tag si confronta con il sistema live o con un altro tag (anche di un altro
    ambiente), si chiude per fissarne il contenuto e si può **promuovere** in un altro ambiente (porting precompilato).
 8. **Tema chiaro, scuro o come il sistema**, dal pulsante nell'intestazione; la scelta resta salvata nel browser.
-9. **Ordinamento e filtro delle tabelle** per nome e per tipo (ordinando per entrambi il tipo raggruppa e il nome
+9. **Scelta degli ambienti con ricerca**: nei campi Sorgente e Target (Porting, Disaster Recovery, Backup, Rilasci) si
+   digita parte del nome o della regione; gli ambienti sono in ordine alfabetico.
+10. **Ordinamento e filtro delle tabelle** per nome e per tipo (ordinando per entrambi il tipo raggruppa e il nome
    ordina dentro il gruppo), dall'intestazione della colonna. Nell'albero dell'analisi il filtro per tipo (più tipi
    insieme, anche con il filtro per azione) mostra gli oggetti come elenco, ognuno una volta sola.
    Con alberi grandi (oltre 300 righe) si apre solo il primo livello; *Espandi tutto* / *Comprimi tutto* sopra l'albero.

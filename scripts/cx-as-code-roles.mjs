@@ -44,7 +44,7 @@ const DOMAINS = [
   'gamification', 'groups', 'integrations', 'journey', 'knowledge', 'language', 'languageUnderstanding', 'learning',
   'messaging', 'notifications', 'oauth', 'organization', 'outbound', 'processautomation', 'quality', 'recording',
   'responses', 'routing', 'scripter', 'speechAndTextAnalytics', 'telephony', 'webdeployments', 'webchat',
-  'workforcemanagement', 'conversation', 'flows', 'infrastructure', 'textbots', 'chat', 'dataTables', 'scim',
+  'workforcemanagement', 'conversation', 'flows', 'infrastructure', 'textbots', 'chat', 'dataTables', 'scim', 'sms',
 ];
 
 /**

@@ -59,6 +59,8 @@ export interface Environment {
   requireApproval: boolean;
   /** Esecuzioni e ripristini con il login personale di chi esegue */
   personalApply: boolean;
+  /** Ambiente DR: ammette il DR avviato da chiamata, con esecuzione automatica */
+  drAutoApply: boolean;
   /** Come target: sostituzioni di integration, bot e versione nelle azioni Bot Connector dei Flows */
   botMappings?: BotMapping[] | null;
   /** Client di login delle persone in questa org (Code Authorization) */
@@ -381,4 +383,17 @@ export interface ReleaseCompare {
     liveVersion?: string;
     error?: string;
   }[];
+}
+
+/** Profilo di Disaster Recovery: avviabile con POST /api/dr/run */
+export interface DrProfile {
+  id: string;
+  name: string;
+  sourceEnvId: string;
+  targetEnvId: string;
+  selection: { type: ObjectType; all: boolean; objects?: { id: string; name: string; subtype?: string }[] }[];
+  terraformTypes: string[];
+  includeDivisions: boolean;
+  createdBy: string;
+  updatedAt: string;
 }

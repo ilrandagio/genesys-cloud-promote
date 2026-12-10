@@ -39,6 +39,7 @@ import DiffModal from '../components/DiffModal';
 import TargetSettingsEditor, { missingSettings, proposeSettings, settingsValid } from '../components/TargetSettingsEditor';
 import { compareText, filterBy, flowTypeLabel, sortBy, TargetStatusTag, typeLabel } from '../components/StatusTag';
 import TypeObjectSelection, { type TypeSelection } from '../components/TypeObjectSelection';
+import DrProfiles, { fromProfileSelection } from '../components/DrProfiles';
 import { mapCodec, useSessionState } from '../hooks/useSessionState';
 
 const keyOf = (o: { type: string; id: string }) => `${o.type}:${o.id}`;
@@ -586,6 +587,22 @@ export default function PortingPage({ mode = 'porting' }: { mode?: 'porting' | '
             generic={drGeneric}
             onGenericChange={(v) => {
               setDrGeneric(v);
+              resetAnalysis();
+            }}
+          />
+          <DrProfiles
+            sourceId={sourceId}
+            targetId={targetId}
+            selection={drSelection}
+            generic={drGeneric}
+            includeDivisions={includeDivisions}
+            environments={envs.data ?? []}
+            onLoad={(p) => {
+              setSourceId(p.sourceEnvId);
+              setTargetId(p.targetEnvId);
+              setDrSelection(fromProfileSelection(p));
+              setDrGeneric(p.terraformTypes);
+              setIncludeDivisions(p.includeDivisions);
               resetAnalysis();
             }}
           />

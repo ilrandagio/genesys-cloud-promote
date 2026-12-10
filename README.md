@@ -44,6 +44,10 @@ con analisi delle dipendenze e confronto con il target prima di scrivere.
    tutte le altre risorse del provider (116, tipi interi): esportate dal sorgente, abbinate al target per nome
    (aggiornate se presenti, create altrimenti), con avvisi per valori legati all'ambiente, sicurezza, segreti e ID
    senza corrispondenza.
+   **Avvio da chiamata HTTPS (profili DR):** la scelta del tab si salva come *profilo DR* con un nome. Chi ha fatto
+   login su entrambe le org avvia il DR con `POST /api/dr/run` e `{"profile", "sourceToken", "targetToken"}`: analisi,
+   scelte automatiche, simulazione ed esecuzione senza approvazione, solo verso ambienti con
+   *Ambiente DR: esecuzione automatica*. Dettagli in [Disaster Recovery da chiamata](#disaster-recovery-da-chiamata).
 6. **Backup** (tab dedicato): export in sola lettura di un ambiente, **completo** (tutto ciò che il provider esporta,
    utenti, membri, telefonia e sicurezza compresi: backup esatto) oppure dei soli tipi scelti, con file dei Flows, degli Scripts, audio dei Prompts, state con gli ID e `BACKUP.json`. L'archivio viene
    salvato cifrato sul server (`BACKUP_DIR`, volume `backups` con Docker) e si scarica dalla pagina del backup; si
@@ -201,6 +205,35 @@ apps/api   Fastify + TypeScript + Drizzle ORM (PostgreSQL)
 
   Le cartelle di lavoro temporanee vengono cancellate a fine job; gli artefatti dei plan scaduti o eseguiti vengono
   eliminati automaticamente.
+
+## Disaster Recovery da chiamata
+
+Il DR si può avviare senza interfaccia, per esempio da una procedura di emergenza, con i token Genesys di una persona
+che ha fatto login su entrambe le org. Non serve altra chiave: i token sono l'autenticazione.
+
+1. Nel tab *Disaster Recovery* si sceglie cosa portare e si usa **Salva come profilo DR** (stesso nome = aggiornamento).
+   L'elenco dei profili mostra la richiesta di esempio.
+2. In *Ambienti*, sul target di DR, si abilita **Ambiente DR: esecuzione automatica**. Senza questo flag la chiamata viene
+   rifiutata.
+3. Avvio:
+   ```bash
+   curl -X POST https://<app>/api/dr/run -H 'Content-Type: application/json' \
+     -d '{"profile":"dr-prod","sourceToken":"<token org sorgente>","targetToken":"<token org DR>"}'
+   # 202 {"runId": "...", "status": "QUEUED"}
+   curl https://<app>/api/dr/runs/<runId> -H 'Authorization: Bearer <uno dei due token>'
+   # status: PLANNING | BLOCKED | NOT_APPLIED | APPLYING | SUCCEEDED | FAILED
+   ```
+
+Controlli: ogni token deve appartenere all'org del suo ambiente (`users/me` confrontato con `organizations/me` letto con il
+client dell'ambiente), i due token devono essere della stessa persona, valgono le regole di accesso del login
+(`APP_ALLOWED_EMAILS`, `GENESYS_LOGIN_REQUIRED_ROLE`) e il permesso di esecuzione (`GENESYS_APPLY_ROLE` /
+`APP_APPLY_EMAILS`) calcolati sui ruoli del target. Le letture usano i client degli ambienti (sola lettura); la scrittura
+usa il token destinazione, cifrato sul job e cancellato appena usato. Le scelte sono le stesse proposte dall'interfaccia:
+dipendenze presenti sul target usate, mancanti portate; le impostazioni del target di Queue e Campaign vengono riproposte
+da quelle già presenti, e se non si possono determinare il DR si ferma con l'elenco (basta un primo porting dal tab).
+Il plan risulta approvato da `DR automatico (<email>)`; restano attive le regole del piano (nessuna cancellazione né
+ricreazione, controllo di deriva) e un plan bloccato non viene eseguito. Il token deve restare valido per tutta la durata
+di simulazione ed esecuzione.
 
 ## Autorizzazioni e approvazione (4 occhi)
 

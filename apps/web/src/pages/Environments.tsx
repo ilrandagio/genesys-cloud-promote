@@ -54,7 +54,7 @@ export default function EnvironmentsPage() {
     setEditing(env);
     form.resetFields();
     if (env !== 'new') form.setFieldsValue(env);
-    else form.setFieldsValue({ allowAsTarget: true, requireApproval: false, personalApply: true });
+    else form.setFieldsValue({ allowAsTarget: true, requireApproval: false, personalApply: true, drAutoApply: false });
   };
 
   return (
@@ -84,6 +84,7 @@ export default function EnvironmentsPage() {
                 {env.requireApproval && <Tag color="purple">protetto: approvazione richiesta</Tag>}
                 {env.loginClientId && <Tag color="blue">login</Tag>}
                 {env.allowAsTarget && env.personalApply && <Tag color="gold">esegue con login personale</Tag>}
+                {env.allowAsTarget && env.drAutoApply && <Tag color="volcano">DR automatico</Tag>}
               </Space>
             ),
           },
@@ -174,6 +175,14 @@ export default function EnvironmentsPage() {
             label="Esecuzione con login personale"
             valuePropName="checked"
             extra="Esecuzioni e ripristini verso questo ambiente scrivono con l'utenza di chi esegue (login sul target al momento di eseguire). Il client qui sopra può avere solo permessi di lettura (ruolo cx-as-code-readonly)."
+          >
+            <Switch />
+          </Form.Item>
+          <Form.Item
+            name="drAutoApply"
+            label="Ambiente DR: esecuzione automatica"
+            valuePropName="checked"
+            extra="Ammette il Disaster Recovery avviato da chiamata HTTPS (POST /api/dr/run con un profilo DR): simulazione ed esecuzione partono senza approvazione, scrivendo con il token di chi chiama. Da abilitare solo sugli ambienti di Disaster Recovery."
           >
             <Switch />
           </Form.Item>

@@ -216,6 +216,14 @@ export default function PortingPage({ mode = 'porting' }: { mode?: 'porting' | '
   const step = !sourceId || !targetId ? 0 : !trees ? 1 : 2;
 
   const analyze = async (objs: GcObject[] = [...selected.values()]) => {
+    // Una nuova analisi riparte da zero: via albero, azioni, avvisi, simulazione, scelte per oggetto e filtri
+    resetAnalysis();
+    setTargetSettings(new Map());
+    setDatatableRows(new Map());
+    setAllowReplace(new Map());
+    setDropPermissions(new Map());
+    setActionFilter('all');
+    setTypeFilter([]);
     // Disaster Recovery con soli tipi generici: niente albero da analizzare
     if (!objs.length) {
       setActions(new Map());

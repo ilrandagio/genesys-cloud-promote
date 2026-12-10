@@ -23,6 +23,7 @@ con analisi delle dipendenze e confronto con il target prima di scrivere.
      l'oggetto esiste già sul target, **Salta** se manca (i riferimenti a quell'oggetto restano scoperti);
      gli oggetti scelti (primo livello dell'albero) partono da **Porta** (modificabile);
      accanto a *Simula* un filtro mostra l'elenco dei soli oggetti con una certa azione;
+     *Analizza dipendenze* riparte sempre da zero (toglie l'analisi precedente, la simulazione e le scelte);
    - **Simula (plan)** calcola e salva il piano delle modifiche sul target senza scrivere nulla;
      la selezione resta disponibile e il plan si apre in un pannello laterale;
    - **Approva** (sui target protetti, da una persona diversa da chi ha creato il plan);

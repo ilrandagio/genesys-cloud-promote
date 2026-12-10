@@ -2,7 +2,8 @@ import { CATALOG, listObjects } from './catalog.js';
 import { NotFoundError, PermissionError, type GenesysClient } from './client.js';
 import { toDivision, type DependencyNode, type DivisionRef, type GcObjectRef, type ObjectType, type TargetInfo } from './types.js';
 
-const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** GUID ovunque in un testo: anche dentro ID composti (custom_-_<guid>) e URI (/api/v2/flows/<guid>) */
+const GUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 /** Campi che cambiano sempre tra org e non sono significativi per il confronto */
 const VOLATILE = new Set([
@@ -70,7 +71,7 @@ export function normalize(value: unknown, type?: ObjectType): unknown {
     }
     return out;
   }
-  if (typeof value === 'string' && GUID.test(value)) return '<id>';
+  if (typeof value === 'string') return value.replace(GUID, '<id>');
   return value;
 }
 
@@ -95,10 +96,12 @@ export function diffPaths(a: unknown, b: unknown, prefix = '', out: string[] = [
 /**
  * Contenuto confrontato tra sorgente e target (analisi, finestra Differenze). Flows: descrizione, tipo e
  * configurazione dell'ultima versione (latestconfiguration), lo stesso contenuto salvato nei rilasci; i riferimenti
- * ad altri oggetti restano per nome (gli ID diventano "<id>"). Altri tipi: dettaglio dell'API.
+ * ad altri oggetti restano per nome (gli ID diventano "<id>"). Scripts: contenuto esportato (pagine, componenti,
+ * azioni, variabili), come nei rilasci; l'export è un job di Genesys, quindi più lento. Altri tipi: dettaglio dell'API.
  */
 export async function comparableContent(client: GenesysClient, type: ObjectType, id: string): Promise<unknown> {
   const def = CATALOG[type];
+  if (type === 'script') return client.exportScript(encodeURIComponent(id));
   const raw = await client.get<any>(def.getPath.replace('{id}', encodeURIComponent(id)));
   if (type !== 'flow') return raw;
   // Flow mai pubblicato o salvato: NotFoundError, l'oggetto risulta "Presente" senza confronto

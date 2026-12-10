@@ -16,8 +16,10 @@ con analisi delle dipendenze e confronto con il target prima di scrivere.
    - elenco degli oggetti del sorgente per tipo, raggruppati (vedi *Tipi supportati*), e selezione multipla anche tra tipi diversi;
    - **analisi**: albero delle dipendenze di ogni oggetto, con lo stato sul target per ciascun nodo:
      *Mancante*, *Presente uguale*, *Presente diverso* (con l'elenco dei campi diversi, es. `config.request.requestUrlTemplate`),
-     *Presente* (esiste, contenuto non confrontato: gli script). I flow si confrontano sulla configurazione dell'ultima
-     versione (descrizione, tipo, azioni e riferimenti per nome). L'icona *Differenze* apre il confronto riga per riga tra sorgente
+     *Presente* (esiste, contenuto non confrontato: flow mai pubblicati). I flow si confrontano sulla configurazione
+     dell'ultima versione (descrizione, tipo, azioni e riferimenti per nome), gli script sul contenuto esportato
+     (pagine, componenti, azioni, variabili; l'export è più lento, conta con molti script). Gli ID diventano `<id>`
+     anche dentro testi e URI (es. `custom_-_<id>` delle Data Actions). L'icona *Differenze* apre il confronto riga per riga tra sorgente
      e target, sullo stesso contenuto normalizzato usato dall'analisi, nel verso del porting: `+` righe portate sul
      target, `-` righe rimosse dal target;
    - per ogni oggetto si sceglie **Porta** (crea o sovrascrive) oppure, in alternativa, **Usa quella del target** se

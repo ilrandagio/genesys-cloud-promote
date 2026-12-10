@@ -61,6 +61,7 @@ export default function ReleasesPage() {
             value={envId}
             onChange={setEnvId}
             options={(envs.data ?? []).filter((e) => e.allowAsTarget).map((e) => ({ value: e.id, label: `${e.name} (${e.region})` }))}
+              showSearch optionFilterProp="label" filterSort={(a, b) => String(a.label).localeCompare(String(b.label))}
           />
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             Nuovo rilascio
@@ -106,6 +107,7 @@ export default function ReleasesPage() {
           <Form.Item name="targetEnvId" label="Ambiente target" rules={[{ required: true }]}>
             <Select
               options={(envs.data ?? []).filter((e) => e.allowAsTarget).map((e) => ({ value: e.id, label: `${e.name} (${e.region})` }))}
+              showSearch optionFilterProp="label" filterSort={(a, b) => String(a.label).localeCompare(String(b.label))}
               onChange={async (id: string) => {
                 const next = await api<{ name: string }>(`/api/releases/next-name?targetEnvId=${id}`).catch(() => ({ name: '' }));
                 form.setFieldsValue({ name: next.name });

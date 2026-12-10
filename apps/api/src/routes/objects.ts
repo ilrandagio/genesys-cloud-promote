@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { TERRAFORM_TYPES } from '../genesys/terraformTypes.js';
 import { CATALOG, listObjects } from '../genesys/catalog.js';
 import { GenesysClient } from '../genesys/client.js';
-import { TargetComparer, diffPaths, normalize } from '../genesys/compare.js';
+import { TargetComparer, comparableContent, diffPaths, normalize } from '../genesys/compare.js';
 import { buildDependencyTree, lazyIdIndex } from '../genesys/dependencies.js';
 import { annotateSettings, targetOptions } from '../genesys/targetSettings.js';
 import { OBJECT_TYPES, toDivision, type ObjectType } from '../genesys/types.js';
@@ -77,11 +77,10 @@ export async function objectRoutes(app: FastifyInstance) {
         targetId: z.string(),
       })
       .parse(req.query);
-    const def = CATALOG[q.type as ObjectType];
     const [source, target] = await Promise.all([clientFor(q.sourceEnvId), clientFor(q.targetEnvId)]);
     const [src, tgt] = await Promise.all([
-      source.get(def.getPath.replace('{id}', encodeURIComponent(q.sourceId))),
-      target.get(def.getPath.replace('{id}', encodeURIComponent(q.targetId))),
+      comparableContent(source, q.type as ObjectType, q.sourceId),
+      comparableContent(target, q.type as ObjectType, q.targetId),
     ]);
     const a = normalize(src, q.type as ObjectType);
     const b = normalize(tgt, q.type as ObjectType);

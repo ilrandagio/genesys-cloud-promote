@@ -93,6 +93,20 @@ export function diffPaths(a: unknown, b: unknown, prefix = '', out: string[] = [
 }
 
 /**
+ * Contenuto confrontato tra sorgente e target (analisi, finestra Differenze). Flows: descrizione, tipo e
+ * configurazione dell'ultima versione (latestconfiguration), lo stesso contenuto salvato nei rilasci; i riferimenti
+ * ad altri oggetti restano per nome (gli ID diventano "<id>"). Altri tipi: dettaglio dell'API.
+ */
+export async function comparableContent(client: GenesysClient, type: ObjectType, id: string): Promise<unknown> {
+  const def = CATALOG[type];
+  const raw = await client.get<any>(def.getPath.replace('{id}', encodeURIComponent(id)));
+  if (type !== 'flow') return raw;
+  // Flow mai pubblicato o salvato: NotFoundError, l'oggetto risulta "Presente" senza confronto
+  const configuration = await client.get(`/api/v2/flows/${encodeURIComponent(id)}/latestconfiguration`);
+  return { description: raw?.description, type: raw?.type, configuration };
+}
+
+/**
  * Confronta gli oggetti sorgente con il target (match per nome e, per i flow, per tipo).
  * Gli elenchi del target vengono letti una sola volta per tipo.
  */
@@ -157,8 +171,8 @@ export class TargetComparer {
     let tgt: unknown;
     try {
       [src, tgt] = await Promise.all([
-        this.source.get(def.getPath.replace('{id}', obj.id)),
-        this.target.get(def.getPath.replace('{id}', match.id)),
+        comparableContent(this.source, obj.type, obj.id),
+        comparableContent(this.target, obj.type, match.id),
       ]);
     } catch (e) {
       // Dettaglio non disponibile: l'oggetto esiste sul target, ma il contenuto non si può confrontare

@@ -43,7 +43,8 @@ export const CATALOG: Record<ObjectType, TypeDef> = {
     listPath: '/api/v2/flows',
     getPath: '/api/v2/flows/{id}',
     tfType: 'genesyscloud_flow',
-    comparable: false,
+    // Confronto sulla configurazione dell'ultima versione (latestconfiguration), vedi comparableContent
+    comparable: true,
   },
   flowoutcome: {
     group: 'Architect',

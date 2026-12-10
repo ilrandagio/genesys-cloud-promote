@@ -223,6 +223,28 @@ che ha fatto login su entrambe le org. Non serve altra chiave: i token sono l'au
    curl https://<app>/api/dr/runs/<runId> -H 'Authorization: Bearer <uno dei due token>'
    # status: PLANNING | BLOCKED | NOT_APPLIED | APPLYING | SUCCEEDED | FAILED
    ```
+   Risposta dello stato (esempio di esecuzione fallita):
+   ```json
+   {
+     "runId": "6f1c2a9e-0d4b-4c1e-9a57-3b8e2f7d1c40",
+     "status": "FAILED",
+     "error": "Error: error updating queue Assistenza API Error: 400 - skill not found",
+     "errors": [
+       "Error: error updating queue Assistenza API Error: 400 - skill not found",
+       "ERRORE: terraform apply terminato con codice 1"
+     ],
+     "plan": {
+       "id": "6f1c2a9e-0d4b-4c1e-9a57-3b8e2f7d1c40",
+       "status": "SUCCEEDED",
+       "blockedReason": null,
+       "summary": { "add": 12, "change": 30, "unchanged": 210, "warnings": [] },
+       "objectsToPort": 42
+     },
+     "apply": { "id": "b2e47d10-5c3a-4f8e-8d21-9e6a0c4b7f12", "status": "FAILED", "finishedAt": "2026-12-10T11:58:03.000Z" }
+   }
+   ```
+   `error` è il motivo principale (il primo errore di Terraform, altrimenti l'ultimo dell'app; per `BLOCKED` il motivo
+   di blocco), `errors` tutte le righe di errore di simulazione ed esecuzione; con gli altri stati sono `null` e `[]`.
 
 Controlli: ogni token deve appartenere all'org del suo ambiente (`users/me` confrontato con `organizations/me` letto con il
 client dell'ambiente), i due token devono essere della stessa persona, valgono le regole di accesso del login

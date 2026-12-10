@@ -57,6 +57,29 @@ async function identify(env: Awaited<ReturnType<typeof getEnvironment>>, token: 
   return { email, roles: (me.authorization?.roles ?? []).map((r) => r.name) };
 }
 
+/**
+ * Righe di errore di un log: quelle dell'app ("ERRORE: ...", "esecuzione non avviata") e quelle di Terraform
+ * ("Error: ..." con le righe di dettaglio che seguono). Al massimo le ultime 20.
+ */
+function errorLines(log: string): string[] {
+  const out: string[] = [];
+  const raw = log.split('\n').map((l) => l.replace(/^\[porting\]\s*/, ''));
+  for (let i = 0; i < raw.length; i++) {
+    const l = raw[i].replace(/^[│╷\s]+/, '').trimEnd();
+    if (/^ERRORE:|esecuzione non avviata/i.test(l)) out.push(l);
+    else if (/^Error:/.test(l)) {
+      // Riquadro di Terraform (│ ... ╵): titolo e dettaglio, senza righe vuote e senza "with"/"on" (posizione nel file)
+      const block = [l];
+      for (let k = i + 1; k < raw.length && !/^\s*╵/.test(raw[k]) && k < i + 30; k++) {
+        const d = raw[k].replace(/^[│\s]+/, '').trim();
+        if (d && !/^(with|on) /.test(d) && !/^\d+:/.test(d)) block.push(d);
+      }
+      out.push(block.join(' ').slice(0, 1000));
+    }
+  }
+  return [...new Set(out)].slice(-20);
+}
+
 function bearer(req: FastifyRequest) {
   const h = req.headers.authorization ?? '';
   return h.toLowerCase().startsWith('bearer ') ? h.slice(7).trim() : '';
@@ -143,10 +166,27 @@ export async function drPublicRoutes(app: FastifyInstance) {
             : plan.status === 'SUCCEEDED'
               ? 'NOT_APPLIED'
               : 'PLANNING';
+    // Motivo leggibile per BLOCKED, FAILED e NOT_APPLIED (dal motivo di blocco e dai log di plan ed esecuzione)
+    const errors =
+      status === 'BLOCKED'
+        ? [plan.blockedReason!]
+        : ['FAILED', 'NOT_APPLIED'].includes(status)
+          ? [...errorLines(plan.log), ...(apply ? errorLines(apply.log) : [])]
+          : [];
     return {
       runId: plan.id,
       status,
-      plan: { id: plan.id, status: plan.status, blockedReason: plan.blockedReason, summary: plan.planSummary, objectsToPort: port },
+      // Errore principale: il primo di Terraform (più specifico del codice di uscita), altrimenti l'ultimo dell'app
+      error: errors.find((e) => e.startsWith('Error:')) ?? errors[errors.length - 1] ?? null,
+      errors,
+      plan: { id: plan.id, status: plan.status, blockedReason: plan.blockedReason, summary: plan.planSummary
+          ? {
+              add: plan.planSummary.add,
+              change: plan.planSummary.change,
+              unchanged: plan.planSummary.unchanged?.length ?? 0,
+              warnings: plan.planSummary.warnings ?? [],
+            }
+          : null, objectsToPort: port },
       apply: apply ? { id: apply.id, status: apply.status, finishedAt: apply.finishedAt } : null,
     };
   });

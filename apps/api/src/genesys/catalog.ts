@@ -162,8 +162,9 @@ export const CATALOG: Record<ObjectType, TypeDef> = {
     listPath: '/api/v2/scripts',
     getPath: '/api/v2/scripts/{id}',
     tfType: 'genesyscloud_script',
-    // Il contenuto (pagine, componenti) non è nella risposta di dettaglio: si confronta solo l'esistenza
-    comparable: false,
+    // Il contenuto (pagine, componenti, azioni) non è nella risposta di dettaglio: si confronta l'export
+    // (vedi comparableContent)
+    comparable: true,
   },
   datatable: {
     group: 'Architect',

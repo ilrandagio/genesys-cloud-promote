@@ -122,7 +122,7 @@ export function lazyIdIndex(client: GenesysClient) {
           if (!(e instanceof PermissionError) && !(e instanceof NotFoundError)) throw e;
           unreadable.push(
             e instanceof PermissionError
-              ? `${CATALOG[type].label} (${e.permission ? `manca il permesso '${e.permission}'` : 'permessi mancanti'})`
+              ? `${CATALOG[type].label} (${e.permission ? `manca il permesso '${e.permission}'` : `permessi mancanti: ${e.message.replace(/^Ambiente "[^"]*": /, '')}`})`
               : `${CATALOG[type].label} (API non disponibile in questa org: funzionalità non attiva)`,
           );
         }

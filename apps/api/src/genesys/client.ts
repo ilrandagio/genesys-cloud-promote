@@ -164,6 +164,12 @@ export class NotFoundError extends Error {
  * 403 della Platform API, con un messaggio che dice quale ambiente e quale OAuth client
  * non hanno il permesso, e in quali divisioni.
  */
+/** Permessi citati nel testo di un errore 403 (domain:entity:action), separati da virgola */
+function permissionsInText(message?: string): string | undefined {
+  const found = message?.match(/[A-Za-z]+:[A-Za-z]+:[A-Za-z]+/g);
+  return found?.length ? [...new Set(found)].join(', ') : undefined;
+}
+
 export class PermissionError extends Error {
   readonly statusCode = 403;
   /** Divisioni indicate da Genesys nella risposta (quelle dell'oggetto non leggibile) */
@@ -183,7 +189,8 @@ export class PermissionError extends Error {
       } catch {
         /* formato inatteso: si usa solo il testo */
       }
-      const perm = b.messageParams?.permission;
+      // Permesso nei parametri o, in alcune API, solo nel testo ("missing the following permission(s): [a:b:c]")
+      const perm = b.messageParams?.permission ?? permissionsInText(b.message);
       const divs = b.messageParams?.divisions?.replace(/\([0-9a-f-]{36}\)/gi, '').replace(/^\[|\]$/g, '');
       detail = perm
         ? `manca il permesso '${perm}'${divs ? ` nella divisione ${divs}` : ''}`
@@ -197,7 +204,8 @@ export class PermissionError extends Error {
     );
     this.divisions = divisions;
     try {
-      this.permission = (JSON.parse(body) as { messageParams?: { permission?: string } }).messageParams?.permission;
+      const b = JSON.parse(body) as { messageParams?: { permission?: string }; message?: string };
+      this.permission = b.messageParams?.permission ?? permissionsInText(b.message);
     } catch {
       /* risposta non JSON */
     }
